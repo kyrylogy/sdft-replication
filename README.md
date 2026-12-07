@@ -14,9 +14,10 @@ sdft/                  the method
   gate.py              check before stage 2 that the stage-1 skill was loaded
   train.py             python -m sdft.train --config <config>
   scoring.py           Tool-Use and Science scorers, Wilson interval
+  labels.py            classes of Tool-Use examples by what their reference requires
   eval.py              python -m sdft.eval --config <config>
   config.py            merges the configs and writes the record of a run
-  analysis/            tables, statistical tests, update norms, figures
+  analysis/            tables, statistical tests, update norms, figures, audit by class and API
 configs/               base.yaml holds every shared setting; an experiment states what differs
 data/                  Tool-Use and Science data of the paper's release, and the holdout
 notebooks/             one isolated experiment per block of the method
@@ -71,9 +72,10 @@ python -m sdft.analysis.collect --root results/records --out results
 python -m sdft.analysis.stats   --root results/records --out results
 python -m sdft.analysis.figures
 python -m sdft.analysis.summary
+python -m sdft.analysis.audit   --root results/records
 ```
 
-`results/SUMMARY.md` lists every number on one page.
+`results/SUMMARY.md` lists every number on one page. `results/AUDIT.md` splits the Tool-Use results by class of example and by API; its sections on the scorer and on the Science answers need the stored answers in `runs/`.
 
 ## Notebooks
 
@@ -85,6 +87,7 @@ Each notebook tests one block with the code of this package. Notebooks 2 to 5 lo
 4. `4_lora_and_teacher` – adapter, moving average, merging for the inference engine, stage 2, update norm
 5. `5_evaluation` – scorer, generation, Wilson interval, Tables 2 and 3 of the report from the records
 6. `6_forgetting_metrics` – backward transfer, McNemar and permutation tests, benchmark changes
+7. `7_scorer_and_labels` – scorer of the pilot and its repair, classes of examples, setting of the benchmark runs; reads the stored answers in `runs/`
 
 ## Tests
 

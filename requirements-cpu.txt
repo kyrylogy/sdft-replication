@@ -1,0 +1,17 @@
+# Environment without a CUDA GPU, for the notebooks, the tests, the analysis and the smoke
+# configs. It leaves out the inference engine and the benchmark harness. Install with:
+#   uv venv --python 3.12 .venv
+#   uv pip install --python .venv/bin/python -r requirements-cpu.txt -e .
+torch==2.9.0
+transformers==4.57.1
+datasets==4.3.0
+accelerate==1.11.0
+peft==0.17.1
+trl==0.24.0
+tqdm==4.67.1
+numpy==2.4.6
+pandas==3.0.3
+matplotlib==3.10.7
+pytest==8.4.2
+ipykernel==7.4.0
+nbclient==0.11.0

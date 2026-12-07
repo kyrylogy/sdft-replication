@@ -1,33 +1,23 @@
-.vscode/
-__pycache__/
-*.pyc
-
-wandb/
-results/
-bsub_outputs/
-.hyperparameter_search_scripts_main/
-
-# local eval env (~5GB torch/transformers wheels) and HF cache
+# local environments and caches
 .venv/
 .cache/
-
-# in-flight run artifacts (final eval_results.json/eval_responses.json committed explicitly)
-*.log
-
-# HF datasets .map() caches written next to arrow datasets
-data/**/cache-*.arrow
-# config-driven run outputs (adapters/checkpoints/eval); records live in resolved_config.yaml
-runs/
-
-# local-only files that are not part of the repo
-logs/
+__pycache__/
+*.pyc
 .pytest_cache/
+*.egg-info/
+.ipynb_checkpoints/
+.vscode/
+uv.lock
+.python-version
+
+# run outputs: adapters, checkpoints and logs. The records that the analysis reads are
+# committed under results/records/.
+runs/
+logs/
+wandb/
+*.log
 *.tar.gz
-analysis_*/
-# uv scaffolding on the laptop (the project environment is requirements.txt)
-/main.py
-/pyproject.toml
-/uv.lock
-/.python-version
-# thesis drafts stay private until submission
+data/**/cache-*.arrow
+
+# the thesis draft stays private until submission
 sdft_lora_thesis*.md

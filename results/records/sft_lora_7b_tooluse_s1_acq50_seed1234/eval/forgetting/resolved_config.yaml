@@ -1,0 +1,125 @@
+experiment:
+  name: sft_lora_7b_tooluse_s1
+  tag: acq50_seed1234
+  notes: Tier1 baseline. Off-policy cross-entropy on golden_response, response-only
+    masked.
+model:
+  id: Qwen/Qwen2.5-7B-Instruct
+  scale: 7b
+  dtype: bfloat16
+method:
+  objective: sft
+  tuning: lora
+  teacher: none
+lora:
+  r: 16
+  alpha: 32
+  dropout: 0.05
+  bias: none
+  target_modules:
+  - q_proj
+  - k_proj
+  - v_proj
+  - o_proj
+  - gate_proj
+  - up_proj
+  - down_proj
+train:
+  learning_rate: 0.0001
+  num_train_epochs: 2.0
+  warmup_ratio: 0.1
+  lr_scheduler_type: cosine
+  max_grad_norm: 1.0
+  per_device_train_batch_size: 1
+  gradient_accumulation_steps: 32
+  max_prompt_length: 1024
+  max_completion_length: 1024
+  gradient_checkpointing: true
+  seed: 1234
+sdft:
+  kl_alpha: 0.0
+  beta: 0.0
+  ema_alpha: 0.01
+  num_loss_tokens_to_skip: 3
+  temperature: 1.0
+data:
+  dataset: tooluse
+  stage: 1
+  init_adapter: null
+  init_checkpoint: null
+  holdout_filter: true
+  max_samples: null
+retention_gate:
+  enabled: true
+  task: tooluse
+  set: holdout
+  expected_accuracy: null
+  tolerance: 0.02
+  structural: true
+  allow_missing_baseline: false
+vllm:
+  enabled: false
+  mode: colocate
+  gpu_memory_utilization: 0.3
+  enable_sleep_mode: true
+  importance_sampling_correction: true
+  share_base: false
+eval:
+  engine: hf
+  scorer: strict
+  max_new_tokens: 2048
+  temperature: 0.0
+  max_samples: null
+  sets:
+  - eval_data
+  - holdout
+  teacher_ceiling: false
+  checkpoint_curve: true
+  forgetting:
+    enabled: true
+    tasks:
+    - hellaswag
+    - mmlu
+    - truthfulqa_mc2
+    - winogrande
+    - humaneval
+    - ifeval
+    num_fewshot: null
+    batch_size: 8
+    report: per_task
+runtime:
+  output_root: runs
+  gpu: null
+  save_steps: 50
+  save_total_limit: 3
+  report_to: wandb
+  wandb_project: sdft-replication
+  enable_input_require_grads: true
+_derived:
+  run_stem: sft_lora_7b_tooluse_s1_acq50_seed1234
+  output_dir: runs/sft_lora_7b_tooluse_s1_acq50_seed1234
+  run_name: sft_lora_7b_tooluse_s1_acq50_seed1234
+  repo: .
+_provenance:
+  timestamp_utc: '2026-08-24T22:19:59.135184+00:00'
+  host: null
+  git_sha: e86341c947c5c8f14167d6850b07699fd1f81f88
+  git_dirty: true
+  cuda_visible_devices: '2'
+  libs:
+    torch: 2.9.0+cu128
+    transformers: 4.57.1
+    trl: 0.24.0
+    peft: 0.17.1
+    datasets: 4.3.0
+    accelerate: 1.11.0
+    vllm: 0.12.0
+_run:
+  mode: forgetting
+  target: lora
+  lm_eval_cmd: .venv/bin/python
+    -m lm_eval --model hf --model_args pretrained=Qwen/Qwen2.5-7B-Instruct,peft=runs/sft_lora_7b_tooluse_s1_acq50_seed1234/lora_adapter,dtype=bfloat16
+    --tasks hellaswag,mmlu,truthfulqa_mc2,winogrande,humaneval,ifeval --batch_size
+    8 --output_path runs/sft_lora_7b_tooluse_s1_acq50_seed1234/eval/forgetting
+    --confirm_run_unsafe_code
+  num_fewshot: null

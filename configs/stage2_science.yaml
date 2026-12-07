@@ -1,0 +1,7 @@
+# Stage 2: continue a stage-1 adapter on Science. Every stage-2 run extends this file.
+data:
+  dataset: science
+  stage: 2
+  holdout_filter: false   # Science has no holdout; its test file is the evaluation set
+eval:
+  sets: [eval_data]

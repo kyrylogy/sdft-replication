@@ -5,7 +5,8 @@
 For the Tool-Use holdout and test set:
   1. exact McNemar test per run, stage 1 against stage 2 on the same examples,
   2. permutation test between two configurations on the per-example change, with random
-     sign flips and the seeds pooled,
+     sign flips and the seeds pooled. On the test set this is descriptive only, because the
+     examples of one API are not independent (see `planned.py`),
   3. regression of backward transfer on the accuracy after stage 1, and the spread between
      the configurations after each stage.
 
@@ -95,6 +96,9 @@ def main():
 
         # ---- 2. seed-blocked paired permutation between arms on per-item BWT ----
         emit("\narm comparisons (per-item BWT diff, seeds as blocks, sign-flip permutation):")
+        if eset == "eval_data":
+            emit("  (descriptive only: the examples of one API are not independent, so these p-values are")
+            emit("   too small. The planned comparison with the API as the unit is in planned_comparisons.md)")
         for ga, gb in [("sdft_ema", "sft"), ("sdft_ema", "sft_acq50"), ("sft", "sft_acq50")]:
             diffs = []
             for seed in sorted(set(chains.get(ga, {})) & set(chains.get(gb, {}))):

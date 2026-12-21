@@ -13,6 +13,9 @@ uv.lock
 # run outputs: adapters, checkpoints and logs. The records that the analysis reads are
 # committed under results/records/.
 runs/
+runs_final/
+runs_smoke/
+calibration/
 logs/
 wandb/
 *.log
@@ -21,3 +24,6 @@ data/**/cache-*.arrow
 
 # the thesis draft stays private until submission
 sdft_lora_thesis*.md
+
+# macOS
+.DS_Store

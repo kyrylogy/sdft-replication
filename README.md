@@ -7,7 +7,8 @@ Reimplementation of Self-Distillation Fine-Tuning (SDFT; Shenfeld et al., 2026) 
 ```text
 sdft/                  the method
   reference/           trainer released with the paper: loss and generation loop, as released
-  data.py              datasets, student prompt, teacher prompt, SFT text, holdout
+  data.py              datasets, student prompt, teacher prompt, SFT text, length check
+  holdout.py           draw of the Tool-Use holdout
   lora.py              adapters of student and teacher, moving average of the teacher
   distill.py           settings of the SDFT training step
   sft.py               supervised baseline: loss on the answer tokens only
@@ -17,14 +18,19 @@ sdft/                  the method
   labels.py            classes of Tool-Use examples by what their reference requires
   eval.py              python -m sdft.eval --config <config>
   config.py            merges the configs and writes the record of a run
-  analysis/            tables, statistical tests, update norms, figures, audit by class and API
+  analysis/            tables, statistical tests, planned comparisons, update norms, figures, audit
 configs/               base.yaml holds every shared setting; an experiment states what differs
 data/                  Tool-Use and Science data of the paper's release, and the holdout
 notebooks/             one isolated experiment per block of the method
 results/               tables, figures and the run records they are built from
 tests/                 tests of the analysis and launch scripts
 run.sh, run_all.sh     one run, and every run of the thesis
+DESIGN.md              design of the final run: configurations, data, evaluation, planned comparisons
 ```
+
+## Pilot and final run
+
+The runs in `results/` are the pilot (tag `pilot`). The final run is described in `DESIGN.md` and is launched once from the tag `final-design`. It writes to `runs_final/`, and its tables go to `results/final/`. `work_in_progress.md` tracks what is done.
 
 ## Details that differ from the text of the paper
 
@@ -35,6 +41,8 @@ run.sh, run_all.sh     one run, and every run of the thesis
 | Correction for the inference engine | one weight per sample, at most 2 | `vllm.importance_sampling_correction` | 3 |
 | Teacher weights | moving average with rate 0.01 over each LoRA matrix | `sdft/lora.py` | 4 |
 | Sample length in training | 1,024 tokens | `train.max_completion_length` | 1 |
+| Prompt length in training | 2,048 tokens, and loading stops on a longer prompt | `train.max_prompt_length`, `sdft/data.py` | 1 |
+| Steps per run | the last rows that do not fill a step of 32 examples are left out, so SFT and SDFT take the same steps | `sdft/data.py` | 1 |
 | SFT loss | answer tokens only | `sdft/sft.py` | 2 |
 | Scoring | same calls in the same order, greedy decoding, 2,048 new tokens | `sdft/scoring.py`, `sdft/eval.py` | 5 |
 
@@ -58,21 +66,23 @@ uv pip install --python .venv/bin/python -r requirements-cpu.txt -e .
 ```text
 GPU=0 ./run.sh train configs/experiments/sdft_ema_lora_7b_tooluse_s1.yaml   # one run
 GPU=0 ./run.sh eval  configs/experiments/sdft_ema_lora_7b_tooluse_s1.yaml
-GPU=0 ./run_all.sh run                                                      # every run of the thesis
+./run_all.sh preflight                                                      # dry run of every config, no GPU
+GPU=0 ./run_all.sh run                                                      # the final run, from the tag final-design
+./run_all.sh tables                                                         # every table and figure of the final run
 ```
 
-A run writes its adapter, its checkpoints and its record to `runs/<name>/`. The record `resolved_config.yaml` holds the complete configuration, the commit of the code and the library versions. The three `smoke_*` configs run the same pipeline with a 0.5B model on a laptop.
+A run writes its adapter, its checkpoints and its record to `runs_final/<name>/`. It stops if code, configs or data differ from the commit. The record `resolved_config.yaml` holds the complete configuration, the commit of the code and the library versions. The three `smoke_*` configs run the same pipeline with a 0.5B model on a laptop.
 
 ## Results
 
-`results/records/` contains the record and the per-example results of every reported run. The tables are rebuilt from them with:
+`results/records/` contains the record and the per-example results of every pilot run. The tables are rebuilt from them with:
 
 ```text
 python -m sdft.analysis.collect --root results/records --out results
 python -m sdft.analysis.stats   --root results/records --out results
 python -m sdft.analysis.figures
 python -m sdft.analysis.summary
-python -m sdft.analysis.audit   --root results/records
+python -m sdft.analysis.audit   --root results/records --answers runs
 ```
 
 `results/SUMMARY.md` lists every number on one page. `results/AUDIT.md` splits the Tool-Use results by class of example and by API; its sections on the scorer and on the Science answers need the stored answers in `runs/`.
@@ -88,6 +98,8 @@ Each notebook tests one block with the code of this package. Notebooks 2 to 5 lo
 5. `5_evaluation` – scorer, generation, Wilson interval, Tables 2 and 3 of the report from the records
 6. `6_forgetting_metrics` – backward transfer, McNemar and permutation tests, benchmark changes
 7. `7_scorer_and_labels` – scorer of the pilot and its repair, classes of examples, setting of the benchmark runs; reads the stored answers in `runs/`
+
+The notebooks show the pilot. They are executed again after the final run.
 
 ## Tests
 

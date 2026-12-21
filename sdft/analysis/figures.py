@@ -25,6 +25,7 @@ ARM_STYLE = {
     "sft":         dict(color="#0072B2", marker="o", ls="-",  label="SFT"),
     "sft_acq50":   dict(color="#56B4E9", marker="v", ls="--", label="SFT-acq50"),
     "sdft_ema":    dict(color="#D55E00", marker="s", ls="-",  label="SDFT-EMA"),
+    "sdft_ema_acq50": dict(color="#E69F00", marker="<", ls="--", label="SDFT-EMA-acq50"),
     "sdft_frozen": dict(color="#009E73", marker="^", ls="--", label="SDFT-frozen"),
     "online_sft":  dict(color="#CC79A7", marker="D", ls=":",  label="online-SFT"),
 }

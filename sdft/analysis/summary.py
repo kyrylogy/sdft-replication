@@ -21,7 +21,7 @@ from .figures import ARM_STYLE, HEADLINE_TASKS, TASK_LABEL, _arm_of, load_tables
 
 SEEDS = [42, 1234, 2024]
 LABEL = {**{k: v["label"] for k, v in ARM_STYLE.items()}, "sft_joint": "SFT joint (ceiling)"}
-ARMS = ["sft", "sft_acq50", "sdft_ema", "sdft_frozen", "online_sft", "sft_joint"]
+ARMS = ["sft", "sft_acq50", "sdft_ema", "sdft_ema_acq50", "sdft_frozen", "online_sft", "sft_joint"]
 SETS = [("tooluse", "holdout", "Tool-Use holdout"), ("tooluse", "eval_data", "Tool-Use eval_data"),
         ("science", "eval_data", "Science")]
 

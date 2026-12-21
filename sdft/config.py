@@ -160,6 +160,32 @@ def _git(*args) -> str | None:
         return None
 
 
+# What a run depends on. A change in one of these paths that is not committed makes the
+# recorded commit a wrong description of the run.
+GUARDED = ["sdft", "configs", "data", "run.sh", "run_all.sh", "pyproject.toml", "requirements.txt"]
+
+
+def uncommitted_changes() -> list[str] | None:
+    """Changed or untracked files of code, configs and data. None if git gives no answer."""
+    status = _git("status", "--porcelain", "--", *GUARDED)
+    return None if status is None else [line for line in status.splitlines() if line.strip()]
+
+
+def require_committed_code(cfg: dict) -> None:
+    """Stop a run that would not be described by a commit. `runtime.require_committed_code`
+    turns the check off for smoke runs."""
+    if not cfg.get("runtime", {}).get("require_committed_code", False):
+        return
+    changes = uncommitted_changes()
+    if changes is None:
+        raise SystemExit("[code] git gives no status for this folder, so the commit of the code "
+                         "is unknown. Run from a clone of the repository.")
+    if changes:
+        raise SystemExit("[code] uncommitted changes to code, configs or data:\n  "
+                         + "\n  ".join(changes[:20])
+                         + "\nCommit them, or set runtime.require_committed_code=false for a test.")
+
+
 def provenance() -> dict:
     libs = {}
     for m in ["torch", "transformers", "trl", "peft", "datasets", "accelerate", "vllm"]:
@@ -172,6 +198,7 @@ def provenance() -> dict:
         "timestamp_utc": datetime.now(timezone.utc).isoformat(),
         "host": socket.gethostname(),
         "git_sha": _git("rev-parse", "HEAD"),
+        "git_tag": _git("describe", "--tags", "--exact-match", "HEAD"),   # None if the commit has no tag
         "git_dirty": None if status is None else bool(status),
         "cuda_visible_devices": os.environ.get("CUDA_VISIBLE_DEVICES"),
         "libs": libs,

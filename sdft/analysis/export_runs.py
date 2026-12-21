@@ -10,7 +10,8 @@ of `runs/`, so the tables can be rebuilt from it:
     python -m sdft.analysis.collect --root results/records --out results
 
 Per run it copies the run records (`resolved_config.yaml`), the accuracy results with the
-score of every example (`eval_results.json`) and the result files of the benchmark harness.
+score of every example (`eval_results.json`), the result files of the benchmark harness and
+the results of single benchmark prompts (`per_prompt.json`).
 
 The absolute path of the repository on the training machine becomes relative, in the file
 contents and in the folder names of the harness. The host name and the environment dump of
@@ -42,6 +43,7 @@ def select(run_dir, responses):
     files += [("configs", p) for p in sorted(ev.glob("**/resolved_config.yaml"))]
     files += [("eval_results", p) for p in sorted(ev.glob("*/*/eval_results.json"))]
     files += [("lmeval", p) for p in sorted(ev.glob("forgetting*/**/results*.json"))]
+    files += [("lmeval", p) for p in sorted(ev.glob("forgetting*/**/per_prompt.json"))]   # see per_prompt.py
     if responses != "none":
         files += [("responses", p) for p in sorted(ev.glob("*/*/eval_responses.json"))
                   if responses == "all" or p.parent.parent.name in FINAL]

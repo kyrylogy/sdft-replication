@@ -1,5 +1,5 @@
-# Teacher-sampled distillation: the loss of SDFT on samples that the teacher writes.
-# The reference code calls this variant online SFT.
+# Teacher-sampled distillation on Tool-Use: the loss of SDFT on samples that the teacher
+# writes. The reference code calls this variant online SFT. It has no stage 2.
 experiment: {name: online_sft_lora_7b_tooluse_s1}
 method: {objective: online_sft, teacher: frozen}
 vllm: {enabled: true}

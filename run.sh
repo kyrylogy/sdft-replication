@@ -7,7 +7,7 @@
 #   GPU=0 ./run.sh eval  <config> --mode forgetting --set eval.forgetting.enabled=true
 #
 # GPU=<id> or --gpu <id> selects the GPU. SEEDS="42 1234 2024" trains one run per seed,
-# each in its own folder runs/<name>_seed<N>. Every --set key=value is passed on.
+# each in its own folder <output_root>/<name>_seed<N>. Every --set key=value is passed on.
 
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"

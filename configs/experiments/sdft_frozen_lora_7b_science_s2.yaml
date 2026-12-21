@@ -1,0 +1,7 @@
+# SDFT with a frozen teacher, continued on Science (stage 2). The student starts from the
+# stage-1 adapter. The teacher is the base model in both stages.
+extends: [stage2_science.yaml]
+experiment: {name: sdft_frozen_lora_7b_science_s2}
+method: {objective: sdft, teacher: frozen}
+data: {init_adapter: runs_final/sdft_frozen_lora_7b_tooluse_s1/lora_adapter}
+vllm: {enabled: true}

@@ -1,4 +1,4 @@
-# SDFT with a frozen teacher: the teacher stays the base model.
+# SDFT with a frozen teacher on Tool-Use (stage 1): the teacher stays the base model.
 experiment: {name: sdft_frozen_lora_7b_tooluse_s1}
 method: {objective: sdft, teacher: frozen}
 vllm: {enabled: true}

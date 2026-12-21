@@ -14,8 +14,8 @@ Reads every `<root>/*/resolved_config.yaml` with its evaluation results and writ
 A pair of runs that disagrees on scale, seed, scorer or number of solved examples in the
 benchmark prompts is left out of the tables and listed in `pairing_issues.csv`.
 
-In the tables, `sft_acq50` is early-stopped SFT, `online_sft` is teacher-sampled distillation
-and `sft_joint` is joint SFT. `eval_data` is the test set of the paper's release.
+In the tables, `sft_acq50` and `sdft_ema_acq50` are the early-stopped controls, `online_sft` is
+teacher-sampled distillation and `sft_joint` is joint SFT. `eval_data` is the test set of the paper's release.
 """
 
 from __future__ import annotations

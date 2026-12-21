@@ -14,32 +14,64 @@ PASS=0 FAIL=0
 ok()   { PASS=$((PASS+1)); echo "  ok   - $1"; }
 bad()  { FAIL=$((FAIL+1)); echo "  FAIL - $1"; }
 
-# --- fg_done(): the fix for the "stale directory looks done forever" trap ---
-# (chain()/anchors() used to test `[ -d eval/forgetting ]`, which is true the
-# moment the dir is mkdir'd -- well before the ~75min lm_eval subprocess
-# finishes. A crash in between left a directory that silently blocked every
-# future retry. fg_done() requires the actual results file instead.)
-test_fg_done() {
-  echo "[test_fg_done]"
+# --- a step is finished only by the file that it writes last ---
+# (A folder exists long before its step ends. After a crash a folder alone must not block
+# the next start. The benchmark run has several harness commands, so a results file of one
+# of them is not enough either: sdft/eval.py writes DONE after the last one.)
+test_done_markers() {
+  echo "[test_done_markers]"
   GPU=x SEEDS=42 source ./run_all.sh
 
   local d; d=$(mktemp -d)
 
-  [ -d "$d/empty" ] || mkdir "$d/empty"
-  if fg_done "$d/empty"; then bad "empty dir should not be 'done'"; else ok "empty dir is not 'done'"; fi
-
   mkdir -p "$d/stale"; echo "x" > "$d/stale/resolved_config.yaml"
-  if fg_done "$d/stale"; then bad "stale dir (stamp only, no results) should not be 'done'"
-  else ok "stale dir (resolved_config.yaml only) is not 'done' -- this is the exact bug"; fi
+  if fg_done "$d/stale"; then bad "folder with a run record only should not be done"
+  else ok "benchmarks: folder with a run record only is not done"; fi
 
-  mkdir -p "$d/real/modelhash"; echo "{}" > "$d/real/modelhash/results_2026-01-01T00-00-00.json"
-  if fg_done "$d/real"; then ok "dir with a real results*.json is 'done'"
-  else bad "dir with a real results*.json should be 'done'"; fi
+  mkdir -p "$d/half/plain/modelhash"; echo "{}" > "$d/half/plain/modelhash/results_2026-01-01T00-00-00.json"
+  if fg_done "$d/half"; then bad "results of one setting should not be done"
+  else ok "benchmarks: results of one setting without DONE are not done"; fi
 
-  if fg_done "$d/does_not_exist"; then bad "nonexistent dir should not be 'done'"
-  else ok "nonexistent dir is not 'done'"; fi
+  echo "plain" > "$d/half/DONE"
+  if fg_done "$d/half"; then ok "benchmarks: DONE marks a finished run"
+  else bad "DONE should mark a finished run"; fi
+
+  if fg_done "$d/does_not_exist"; then bad "missing folder should not be done"
+  else ok "benchmarks: missing folder is not done"; fi
+
+  mkdir -p "$d/acc"
+  if acc_done "$d/acc"; then bad "empty accuracy folder should not be done"
+  else ok "accuracy: empty folder is not done"; fi
+  echo "{}" > "$d/acc/eval_results.json"
+  if acc_done "$d/acc"; then ok "accuracy: eval_results.json marks a finished set"
+  else bad "eval_results.json should mark a finished set"; fi
+
+  mkdir -p "$d/run/lora_adapter"
+  if trained "$d/run"; then bad "adapter folder without a config should not be trained"
+  else ok "training: adapter folder without adapter_config.json is not trained"; fi
 
   rm -rf "$d"
+}
+
+# --- every call writes to the output root of the final run ---
+test_r_sets_the_output_root() {
+  echo "[test_r_sets_the_output_root]"
+  local d; d=$(mktemp -d)
+  cp run_all.sh "$d/run_all.sh"
+  printf '#!/usr/bin/env bash\necho "$*" >> "$STUB_LOG"\n' > "$d/run.sh"; chmod +x "$d/run.sh"
+  local log="$d/calls.log"; : > "$log"
+  ( export STUB_LOG="$log" GPU=x; source "$d/run_all.sh"; r train fake_config.yaml )
+  if grep -q -- "--set runtime.output_root=runs_final" "$log"; then ok "r() passes runtime.output_root=runs_final"
+  else bad "r() did not pass the output root: $(cat "$log")"; fi
+  rm -rf "$d"
+}
+
+# --- the final run refuses to start from an untagged commit ---
+test_code_guard() {
+  echo "[test_code_guard]"
+  if ( GPU=x TAG=no-such-tag-for-the-test source ./run_all.sh; code_guard ) >/dev/null 2>&1; then
+    bad "code_guard should stop when HEAD is not the tag"
+  else ok "code_guard stops when HEAD is not the tag"; fi
 }
 
 # --- r(): must clear SEEDS before calling run.sh, or run.sh's own SEEDS loop ---
@@ -99,7 +131,9 @@ test_sourcing_has_no_side_effects() {
   fi
 }
 
-test_fg_done
+test_done_markers
+test_r_sets_the_output_root
+test_code_guard
 test_r_clears_seeds
 test_sourcing_has_no_side_effects
 

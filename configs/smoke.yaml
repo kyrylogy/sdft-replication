@@ -11,6 +11,8 @@ train:
 data:
   max_samples: 8
 runtime:
+  output_root: runs_smoke
+  require_committed_code: false
   save_steps: 4
   save_total_limit: 2
   report_to: none

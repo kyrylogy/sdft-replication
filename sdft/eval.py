@@ -5,7 +5,7 @@
     python -m sdft.eval --config <config> --mode forgetting   # the six public benchmarks
 
 Accuracy is measured with greedy decoding, one example at a time. The result of every
-example is stored. The benchmarks run in the LM Evaluation Harness with one command that is
+example is stored. The benchmarks run in the LM Evaluation Harness with commands that are
 the same for the base model and every adapter.
 """
 
@@ -21,7 +21,7 @@ from pathlib import Path
 import torch
 
 from . import data
-from .config import load_config, stamp_run
+from .config import load_config, require_committed_code, stamp_run
 from .scoring import score_rows, wilson_ci
 
 
@@ -184,9 +184,17 @@ def run_accuracy(cfg, adapter_override=None, use_base=False):
 
 
 # --- general abilities -----------------------------------------------------------------
+def benchmark_settings(fg) -> dict:
+    """{name: {"tasks": [...], "chat_template": bool}}. Each setting is one harness command."""
+    if fg.get("settings"):
+        return fg["settings"]
+    return {"plain": {"tasks": fg["tasks"], "chat_template": False}}
+
+
 def run_forgetting(cfg, adapter_override=None, use_base=False):
-    """Run the six benchmarks in the LM Evaluation Harness, without the chat template and
-    without solved examples in the prompt."""
+    """Run the six benchmarks in the LM Evaluation Harness, without solved examples in the
+    prompt. A setting states its tasks and whether their prompts get the chat template. A
+    setting that already has results is skipped, and the file `DONE` marks a complete run."""
     fg = cfg["eval"]["forgetting"]
     if not fg.get("enabled"):
         raise SystemExit("eval.forgetting.enabled is false; set it to true to run the benchmarks")
@@ -199,20 +207,34 @@ def run_forgetting(cfg, adapter_override=None, use_base=False):
         model_args.append(f"peft={adapter_override or str(run_dir / 'lora_adapter')}")
     model_args.append("dtype=bfloat16")
 
-    cmd = [sys.executable, "-m", "lm_eval", "--model", "hf",
-           "--model_args", ",".join(model_args),
-           "--tasks", ",".join(fg["tasks"]),
-           "--batch_size", str(fg["batch_size"]),
-           "--output_path", str(out_dir),
-           "--confirm_run_unsafe_code"]
-    if fg.get("num_fewshot") is not None:
-        cmd += ["--num_fewshot", str(fg["num_fewshot"])]
+    commands = {}
+    for name, setting in benchmark_settings(fg).items():
+        cmd = [sys.executable, "-m", "lm_eval", "--model", "hf",
+               "--model_args", ",".join(model_args),
+               "--tasks", ",".join(setting["tasks"]),
+               "--batch_size", str(fg["batch_size"]),
+               "--output_path", str(out_dir / name),
+               "--confirm_run_unsafe_code"]
+        if setting.get("chat_template"):
+            cmd.append("--apply_chat_template")
+        if fg.get("log_samples"):
+            cmd.append("--log_samples")   # the result of every prompt
+        if fg.get("num_fewshot") is not None:
+            cmd += ["--num_fewshot", str(fg["num_fewshot"])]
+        commands[name] = cmd
+
     stamp_run(cfg, out_dir, extra={"mode": "forgetting", "target": "base" if use_base else "lora",
-                                   "lm_eval_cmd": " ".join(cmd), "num_fewshot": fg.get("num_fewshot")})
+                                   "lm_eval_cmds": {n: " ".join(c) for n, c in commands.items()},
+                                   "num_fewshot": fg.get("num_fewshot")})
     if use_base:
         stamp_run(cfg, run_dir, extra={"mode": "forgetting", "target": "base"})  # see run_accuracy
-    print(f"[forgetting] {' '.join(cmd)}")
-    subprocess.run(cmd, env={**os.environ, "HF_ALLOW_CODE_EVAL": "1"}, check=True)
+    for name, cmd in commands.items():
+        if any((out_dir / name).glob("**/results*.json")):
+            print(f"[forgetting] {name}: results exist, skipped")
+            continue
+        print(f"[forgetting] {name}: {' '.join(cmd)}")
+        subprocess.run(cmd, env={**os.environ, "HF_ALLOW_CODE_EVAL": "1"}, check=True)
+    (out_dir / "DONE").write_text("\n".join(commands) + "\n")
 
 
 def dry_report(cfg, use_base, adapter_override):
@@ -253,7 +275,9 @@ def main():
     cfg = load_config(args.config, args.overrides)
     if args.dry_run:
         dry_report(cfg, args.base, args.adapter)
-    elif args.mode == "accuracy":
+        return
+    require_committed_code(cfg)
+    if args.mode == "accuracy":
         run_accuracy(cfg, adapter_override=args.adapter, use_base=args.base)
     else:
         run_forgetting(cfg, adapter_override=args.adapter, use_base=args.base)

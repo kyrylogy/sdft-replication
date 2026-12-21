@@ -1,5 +1,6 @@
 # SFT, continued on Science (stage 2).
+# With the tag acq50_seed<N> it continues the early SFT control: the stage-1 run after 50 steps.
 extends: [stage2_science.yaml]
 experiment: {name: sft_lora_7b_science_s2}
 method: {objective: sft, teacher: none}
-data: {init_adapter: runs/sft_lora_7b_tooluse_s1/lora_adapter}
+data: {init_adapter: runs_final/sft_lora_7b_tooluse_s1/lora_adapter}

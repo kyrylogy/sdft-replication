@@ -4,7 +4,7 @@
 
 experiment:
   name: null            # required; names the run folder and the W&B run
-  tag: null             # optional suffix, e.g. seed42 gives runs/<name>_seed42/
+  tag: null             # optional suffix, e.g. seed42 gives <output_root>/<name>_seed42/
 
 model:
   id: Qwen/Qwen2.5-7B-Instruct
@@ -31,8 +31,8 @@ train:
   max_grad_norm: 1.0
   per_device_train_batch_size: 1
   gradient_accumulation_steps: 32   # 32 examples per optimisation step
-  max_prompt_length: 1024
-  max_completion_length: 1024       # longest sample in training
+  max_prompt_length: 2048           # no prompt is cut: data loading stops on a longer one
+  max_completion_length: 1024       # longest sample in training; SFT reads texts up to the sum of both
   gradient_checkpointing: true
   seed: 42
 
@@ -46,14 +46,16 @@ data:
   dataset: tooluse      # tooluse | science | joint
   stage: 1              # 1 = new adapter | 2 = continue the adapter of a stage-1 run
   init_adapter: null    # required in stage 2: <stage-1 run>/lora_adapter
-  holdout_filter: true  # remove the 100 holdout examples from the Tool-Use training file
+  holdout_filter: true  # remove the 400 holdout examples from the Tool-Use training file
   max_samples: null     # limit of training rows, for smoke runs
+  longest_first: false  # order the rows by length, for the memory check with max_samples
 
 retention_gate:         # before stage 2: the loaded adapter must reproduce the stage-1 accuracy
   enabled: true
   task: tooluse
   set: holdout
-  expected_accuracy: null   # default: read from the evaluation of the stage-1 run
+  max_samples: 100      # the check reads the first rows of the set, which are the pilot's holdout
+  expected_accuracy: null   # default: read from the evaluation of the stage-1 run, on the same rows
   tolerance: 0.02
   structural: true      # the adapter must be trainable and trained
   allow_missing_baseline: false
@@ -75,12 +77,18 @@ eval:
   checkpoint_curve: true       # also evaluate every saved checkpoint
   forgetting:                  # the six public benchmarks in the LM Evaluation Harness
     enabled: false
-    tasks: [hellaswag, mmlu, truthfulqa_mc2, winogrande, humaneval, ifeval]
+    # One harness command per setting, the same for the base model and every adapter. These
+    # are the settings of the pilot. The calibration on the base model (work_in_progress.md,
+    # item 8) replaces them before the design is tagged.
+    settings:
+      plain: {chat_template: false, tasks: [hellaswag, mmlu, truthfulqa_mc2, winogrande, humaneval, ifeval]}
+    log_samples: true          # store the result of every prompt
     num_fewshot: null          # must be the same for the base model and every adapter
     batch_size: 8
 
 runtime:
-  output_root: runs
+  output_root: runs_final   # the pilot runs (tag `pilot`) are in runs/
+  require_committed_code: true   # a run stops if code, configs or data differ from the commit
   save_steps: 50
   save_total_limit: 3   # ignored when eval.checkpoint_curve is true: all checkpoints are kept
   report_to: wandb      # wandb | tensorboard | none

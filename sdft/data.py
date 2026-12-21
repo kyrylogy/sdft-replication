@@ -1,7 +1,8 @@
 """Datasets and prompts (Sections 3.1, 3.4 and 4).
 
 Training and evaluation build their prompts here, so both use the same teacher template and
-the same holdout split.
+the same holdout split. No text is cut: `check_lengths` stops a run whose data has a text
+above the limits of the trainer.
 
 Each dataset has three views:
     format_sdft(row)  -> {"prompt", "teacher_prompt"}   the student sees the prompt only,
@@ -19,6 +20,7 @@ from string import Template
 
 from datasets import concatenate_datasets, load_from_disk
 
+from .holdout import HOLDOUT, MANIFEST
 from .paths import DATA
 
 # The template of the paper that puts the demonstration into the teacher's prompt.
@@ -36,16 +38,16 @@ Now answer with a response of your own, including the thinking process.
 # masked up to and including this marker.
 RESPONSE_TEMPLATE = "<|im_start|>assistant\n"
 
-# `eval_data` is the test file of the paper's release. `holdout` is the set of 100 Tool-Use
-# training examples that are removed before training.
+# `eval_data` is the test file of the paper's release. `holdout` is the set of 400 Tool-Use
+# training examples that are removed before training (see `holdout.py`).
 DATASETS = {
     "tooluse": {
         "train": DATA / "tooluse_data/train_data",
         "eval": {
             "eval_data": DATA / "tooluse_data/eval_data",
-            "holdout": DATA / "tooluse_data/train_subset_holdout",
+            "holdout": HOLDOUT,
         },
-        "holdout_indices": DATA / "tooluse_data/train_subset_holdout_indices.json",
+        "holdout_indices": MANIFEST,
     },
     "science": {
         "train": DATA / "science_data/train_data",
@@ -113,30 +115,79 @@ def format_sft(row: dict, dataset: str, tokenizer) -> dict:
 
 # --- training data ---------------------------------------------------------------------
 def filter_holdout(raw, dataset: str, enabled: bool):
-    """Remove the holdout examples from the training file. Only Tool-Use has a holdout."""
+    """Remove the holdout examples from the training file, and the examples whose prompt
+    also occurs in the holdout. Only Tool-Use has a holdout."""
     manifest = _spec(dataset)["holdout_indices"]
     if not enabled or manifest is None:
         return raw
     meta = json.loads(Path(manifest).read_text())
     assert meta["source_rows"] == len(raw), (
         f"holdout manifest expects {meta['source_rows']} rows, the dataset has {len(raw)}")
-    holdout = set(meta["indices"])
-    filtered = raw.select([i for i in range(len(raw)) if i not in holdout])
-    print(f"[holdout] dropped {len(holdout)} indices; {len(raw)} -> {len(filtered)} rows")
+    removed = set(meta["indices"]) | set(meta["removed_from_training"])
+    filtered = raw.select([i for i in range(len(raw)) if i not in removed])
+    print(f"[holdout] removed {len(meta['indices'])} holdout rows and "
+          f"{len(meta['removed_from_training'])} rows with a holdout prompt; "
+          f"{len(raw)} -> {len(filtered)} rows")
     return filtered
 
 
+def full_steps(formatted, step_size: int):
+    """Leave out the last rows that do not fill an optimisation step.
+
+    The distillation trainer drops an incomplete last batch and the SFT trainer takes a
+    smaller last step. Without this cut SFT takes one step more per epoch. With it both take
+    the same steps on the same examples.
+    """
+    n = len(formatted) - len(formatted) % step_size
+    if n < len(formatted):
+        print(f"[data] {len(formatted) - n} rows left out to fill steps of {step_size}; "
+              f"{len(formatted)} -> {n} rows")
+    return formatted.select(range(n))
+
+
+def prompt_tokens(formatted, objective: str, tokenizer) -> list[int]:
+    """Tokens of the longest text that the trainer reads for each row: the whole text for
+    `sft`, the longer of the two prompts for the distillation objectives."""
+    if objective == "sft":
+        return [len(ids) for ids in tokenizer(list(formatted["text"]), add_special_tokens=False)["input_ids"]]
+
+    def count(messages):
+        return len(tokenizer.apply_chat_template(messages, tokenize=True, add_generation_prompt=True))
+    return [max(count(row["prompt"]), count(row["teacher_prompt"])) for row in formatted]
+
+
+def check_lengths(formatted, objective: str, tokenizer, max_prompt_length: int,
+                  max_completion_length: int) -> int:
+    """Stop if the trainer would cut a text. Returns the number of tokens of the longest text.
+
+    The distillation trainer cuts a prompt above `max_prompt_length` at its beginning. The SFT
+    trainer cuts a text above `max_prompt_length + max_completion_length` at its end.
+    """
+    limit = max_prompt_length + (max_completion_length if objective == "sft" else 0)
+    lengths = prompt_tokens(formatted, objective, tokenizer)
+    too_long = [n for n in lengths if n > limit]
+    what = "texts" if objective == "sft" else "prompts"
+    if too_long:
+        raise SystemExit(f"[data] {len(too_long)} of {len(lengths)} {what} are longer than {limit} "
+                         f"tokens (longest: {max(too_long)}). The trainer would cut them. "
+                         f"Raise train.max_prompt_length.")
+    print(f"[data] longest of {len(lengths)} {what}: {max(lengths)} tokens, limit {limit}")
+    return max(lengths)
+
+
 def load_train(dataset: str, objective: str, seed: int, tokenizer=None,
-               holdout_filter: bool = True, max_samples=None):
-    """Formatted and shuffled training set.
+               holdout_filter: bool = True, max_samples=None, step_size: int = 1,
+               longest_first: bool = False):
+    """Formatted and shuffled training set, cut to full optimisation steps of `step_size` rows.
 
     `sdft` and `online_sft` give the columns `prompt` and `teacher_prompt`. `sft` gives the
     column `text` and needs the tokenizer. The dataset `joint` is Tool-Use and Science
-    concatenated and shuffled together.
+    concatenated and shuffled together, each cut as in its own run. `longest_first` orders the
+    rows by their length instead, for the memory check before a run. It needs the tokenizer.
     """
     if dataset == "joint":
-        parts = [load_train(d, objective, seed, tokenizer=tokenizer,
-                            holdout_filter=holdout_filter, max_samples=None)
+        parts = [load_train(d, objective, seed, tokenizer=tokenizer, holdout_filter=holdout_filter,
+                            max_samples=None, step_size=step_size)
                  for d in ("tooluse", "science")]
         formatted = concatenate_datasets(parts).shuffle(seed=seed)
         print(f"[data] joint: {' + '.join(str(len(p)) for p in parts)} = {len(formatted)} rows")
@@ -156,10 +207,16 @@ def load_train(dataset: str, objective: str, seed: int, tokenizer=None,
             raise ValueError(f"unknown objective {objective!r}")
         formatted = formatted.shuffle(seed=seed)
 
+    if longest_first:
+        if tokenizer is None:
+            raise ValueError("longest_first needs a tokenizer")
+        lengths = prompt_tokens(formatted, objective, tokenizer)
+        formatted = formatted.select(sorted(range(len(lengths)), key=lambda i: -lengths[i]))
+        print(f"[data] longest first: {lengths and max(lengths)} tokens in the first row")
     if max_samples is not None:
         formatted = formatted.select(range(min(max_samples, len(formatted))))
         print(f"[data] truncated to max_samples={max_samples} -> {len(formatted)} rows")
-    return formatted
+    return full_steps(formatted, step_size)
 
 
 # --- evaluation data -------------------------------------------------------------------

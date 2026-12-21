@@ -18,7 +18,7 @@ from pathlib import Path
 from transformers import AutoTokenizer
 
 from . import data
-from .config import load_config, stamp_run
+from .config import load_config, require_committed_code, stamp_run
 from .distill import distil_args
 from .gate import retention_gate, stage1_accuracy
 from .lora import DTYPES, LoRAEMACallback, build_student, build_teacher
@@ -31,11 +31,27 @@ def _record(cfg, gate_info):
                      "data_fingerprint": data.fingerprint(cfg["data"]["dataset"])})
 
 
-def _train_set(cfg, tokenizer=None):
-    d = cfg["data"]
-    return data.load_train(d["dataset"], cfg["method"]["objective"], cfg["train"]["seed"],
-                           tokenizer=tokenizer, holdout_filter=d["holdout_filter"],
-                           max_samples=d["max_samples"])
+def step_size(cfg) -> int:
+    """Examples per optimisation step."""
+    return cfg["train"]["per_device_train_batch_size"] * cfg["train"]["gradient_accumulation_steps"]
+
+
+def _train_set(cfg, tokenizer):
+    """Training set in full optimisation steps. Stops if the trainer would cut a text."""
+    d, t = cfg["data"], cfg["train"]
+    train_set = data.load_train(d["dataset"], cfg["method"]["objective"], t["seed"],
+                                tokenizer=tokenizer, holdout_filter=d["holdout_filter"],
+                                max_samples=d["max_samples"], step_size=step_size(cfg),
+                                longest_first=d.get("longest_first", False))
+    data.check_lengths(train_set, cfg["method"]["objective"], tokenizer,
+                       t["max_prompt_length"], t["max_completion_length"])
+    return train_set
+
+
+def planned_steps(cfg, rows: int) -> int:
+    """Optimisation steps of a run on `rows` examples. The same for SFT and distillation,
+    because the training set has full steps only."""
+    return int(rows // step_size(cfg) * cfg["train"]["num_train_epochs"])
 
 
 def train_sft(cfg, tokenizer, dtype):
@@ -56,7 +72,7 @@ def train_distil(cfg, tokenizer, dtype):
 
     student = build_student(cfg, dtype)
     teacher, follows_student = build_teacher(cfg, dtype)
-    train_set = _train_set(cfg)
+    train_set = _train_set(cfg, tokenizer)
     _record(cfg, retention_gate(cfg, student, tokenizer))
     trainer = DistilTrainer(model=student, ref_model=teacher, args=distil_args(cfg),
                             train_dataset=train_set, processing_class=tokenizer)
@@ -78,6 +94,7 @@ def dry_report(cfg):
     print(f"  output  : {cfg['_derived']['output_dir']}")
     print(f"  optim   : lr={t['learning_rate']} epochs={t['num_train_epochs']} batch={batch} "
           f"schedule={t['lr_scheduler_type']}")
+    print(f"  limits  : prompt={t['max_prompt_length']} sample={t['max_completion_length']} tokens")
     if meth["objective"] != "sft":
         print(f"  sdft    : kl_alpha={s['kl_alpha']} temperature={s['temperature']} "
               f"skip={s['num_loss_tokens_to_skip']} ema_alpha={s['ema_alpha']} vllm={cfg['vllm']['enabled']}")
@@ -87,12 +104,12 @@ def dry_report(cfg):
         train_path = data.DATASETS[d["dataset"]]["train"]
         print(f"  [data] train path {'OK' if train_path.exists() else 'MISSING'}: {train_path}")
     try:
-        tokenizer = AutoTokenizer.from_pretrained(m["id"]) if meth["objective"] == "sft" else None
-        rows = data.load_train(d["dataset"], meth["objective"], t["seed"], tokenizer=tokenizer,
-                               holdout_filter=d["holdout_filter"], max_samples=2)
+        rows = _train_set(cfg, AutoTokenizer.from_pretrained(m["id"]))
         print(f"  [data] format OK: columns={rows.column_names}")
+        print(f"  [data] {len(rows)} rows in steps of {step_size(cfg)}: "
+              f"{planned_steps(cfg, len(rows))} optimisation steps")
     except Exception as e:
-        print(f"  [data] format check failed: {e.__class__.__name__}: {e}")
+        print(f"  [data] check failed: {e.__class__.__name__}: {e}")
 
     if d["stage"] == 2:
         init = d.get("init_adapter")
@@ -119,6 +136,7 @@ def main():
     if args.dry_run:
         dry_report(cfg)
         return
+    require_committed_code(cfg)
 
     if cfg["runtime"].get("report_to") == "wandb":
         os.environ.setdefault("WANDB_PROJECT", cfg["runtime"]["wandb_project"])

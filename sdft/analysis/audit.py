@@ -27,6 +27,7 @@ from ..scoring import extract_calls, score_science, score_tooluse_strict
 from .collect import load_runs
 
 ARMS = {"sft": "SFT", "sft_acq50": "early-stopped SFT", "sdft_ema": "SDFT",
+        "sdft_ema_acq50": "early-stopped SDFT",
         "sdft_frozen": "SDFT, frozen teacher", "online_sft": "teacher-sampled distillation",
         "sft_joint": "joint SFT"}
 SETS = {"holdout": "holdout", "eval_data": "test set"}
@@ -41,6 +42,19 @@ def table(header, rows):
 
 def rows_of(path):
     return load_from_disk(str(path)).to_list()
+
+
+def evaluated_rows(acc, eset, rows):
+    """The rows of a set that the records cover. The pilot runs (tag `pilot`) were evaluated
+    on the first 100 rows of the holdout, which was their whole holdout."""
+    sizes = {len(rec["per_sample"]) for key, rec in acc.items()
+             if key[2:] == ("tooluse", eset) and rec["per_sample"]}
+    if not sizes:
+        return rows
+    if len(sizes) > 1 or max(sizes) > len(rows):
+        raise SystemExit(f"[audit] the records of tooluse/{eset} have {sorted(sizes)} results, "
+                         f"the set has {len(rows)} rows")
+    return rows[:sizes.pop()]
 
 
 def pct(k, n):
@@ -226,8 +240,8 @@ def runs_of(label, by, eset):
         for stage in (1, 2):
             if not label.startswith(f"{name}, stage {stage}"):
                 continue
-            if (arm, stage) == ("sft_acq50", 1):   # the early-stopped run is step 50 of the SFT run
-                return [(by[("sft", 1)][seed], "step50") for seed in by[(arm, stage)]]
+            if arm.endswith("_acq50") and stage == 1:   # an early-stopped run is step 50 of its stage-1 run
+                return [(by[(arm.removesuffix("_acq50"), 1)][seed], "step50") for seed in by[(arm, stage)]]
             return [(run, "final") for run in by.get((arm, stage), {}).values()]
     return []
 
@@ -278,7 +292,7 @@ def main():
     runs, acc, _ = load_runs(args.root)
     by, parent = groups(runs, acc)
     spec = data.DATASETS["tooluse"]
-    sets = {name: rows_of(path) for name, path in spec["eval"].items()}
+    sets = {name: evaluated_rows(acc, name, rows_of(path)) for name, path in spec["eval"].items()}
     files = {"training file": rows_of(spec["train"]), "holdout": sets["holdout"], "test set": sets["eval_data"]}
 
     doc = ["# Audit of the Tool-Use results", "",

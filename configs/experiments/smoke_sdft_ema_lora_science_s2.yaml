@@ -2,4 +2,4 @@
 extends: [smoke.yaml, stage2_science.yaml]
 experiment: {name: smoke_sdft_ema_lora_science_s2}
 method: {objective: sdft, teacher: ema}
-data: {init_adapter: runs/smoke_sdft_ema_lora_tooluse_s1/lora_adapter}
+data: {init_adapter: runs_smoke/smoke_sdft_ema_lora_tooluse_s1/lora_adapter}

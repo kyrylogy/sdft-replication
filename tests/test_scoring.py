@@ -89,11 +89,11 @@ def test_classes_of_examples():
     assert example_class(row) == "several_calls"
 
 
-@pytest.mark.parametrize("name,expected", [
-    ("holdout", {"in_prompt": 35, "not_in_prompt": 28, "several_calls": 37}),
-    ("test set", {"in_prompt": 50, "not_in_prompt": 12, "several_calls": 35}),
+@pytest.mark.parametrize("name,rows,expected", [
+    ("holdout", 400, {"in_prompt": 138, "not_in_prompt": 97, "several_calls": 165}),
+    ("holdout", 100, {"in_prompt": 35, "not_in_prompt": 28, "several_calls": 37}),   # the pilot's holdout
+    ("test set", 97, {"in_prompt": 50, "not_in_prompt": 12, "several_calls": 35}),
 ])
-def test_class_counts_of_the_evaluation_sets(name, expected):
-    rows = load_from_disk(str(FILES[name])).to_list()
-    counts = Counter(example_class(row) for row in rows)
+def test_class_counts_of_the_evaluation_sets(name, rows, expected):
+    counts = Counter(example_class(row) for row in load_from_disk(str(FILES[name])).to_list()[:rows])
     assert dict(counts) == expected and set(counts) <= set(CLASSES)

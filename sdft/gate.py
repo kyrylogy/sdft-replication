@@ -1,8 +1,8 @@
 """Check before stage 2 that the loaded adapter still has the stage-1 skill.
 
-The loaded model is evaluated on the Tool-Use holdout. The run stops if its accuracy differs
-from the accuracy recorded after stage 1 by more than the tolerance. Backward transfer later
-subtracts exactly this stage-1 value.
+The loaded model is evaluated on the first rows of the Tool-Use holdout. The run stops if its
+accuracy differs from the accuracy that the stage-1 evaluation recorded on the same rows by
+more than the tolerance.
 """
 
 from __future__ import annotations
@@ -11,8 +11,16 @@ import json
 from pathlib import Path
 
 
+def gate_rows(cfg):
+    """Number of rows that the check reads, or None for the whole set."""
+    limits = [n for n in (cfg["retention_gate"].get("max_samples"), cfg["eval"].get("max_samples"))
+              if n is not None]
+    return min(limits) if limits else None
+
+
 def stage1_accuracy(cfg):
-    """Accuracy recorded after stage 1, from the config or from the stage-1 evaluation."""
+    """Accuracy recorded after stage 1 on the rows of the check, from the config or from the
+    stage-1 evaluation."""
     gate = cfg["retention_gate"]
     if gate.get("expected_accuracy") is not None:
         return float(gate["expected_accuracy"])
@@ -21,7 +29,11 @@ def stage1_accuracy(cfg):
         return None
     results = (Path(init).parent / "eval" / "final" / f"{gate['task']}_{gate['set']}"
                / "eval_results.json")
-    return float(json.loads(results.read_text())["accuracy"]) if results.exists() else None
+    if not results.exists():
+        return None
+    record = json.loads(results.read_text())
+    scores = [s for s in (record.get("per_sample_scores") or [])[:gate_rows(cfg)] if s is not None]
+    return sum(scores) / len(scores) if scores else float(record["accuracy"])
 
 
 def retention_gate(cfg, student, tokenizer):
@@ -48,7 +60,7 @@ def retention_gate(cfg, student, tokenizer):
     student.eval()
     res = ev.eval_in_process(student, tokenizer, gate["task"], gate["set"], device,
                              scorer=cfg["eval"]["scorer"], max_new_tokens=cfg["eval"]["max_new_tokens"],
-                             temperature=0.0, sample_size=cfg["eval"].get("max_samples"))
+                             temperature=0.0, sample_size=gate_rows(cfg))
     if was_training:
         student.train()
 

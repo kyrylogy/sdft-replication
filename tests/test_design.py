@@ -207,3 +207,49 @@ def test_smoke_runs_stay_out_of_the_final_run():
     cfg = config.load_config(E / "smoke_sft_lora_tooluse_s1.yaml")
     assert Path(cfg["_derived"]["output_dir"]).parent.name == "runs_smoke"
     assert cfg["runtime"]["require_committed_code"] is False
+
+
+def _checkpoints(run_dir, steps):
+    for s in steps:
+        (run_dir / f"checkpoint-{s}").mkdir(parents=True)
+        (run_dir / f"checkpoint-{s}" / "adapter_config.json").write_text("{}")
+
+
+def test_only_the_named_checkpoint_is_evaluated(tmp_path):
+    _checkpoints(tmp_path, [50, 100, 150, 200, 226])
+    cfg = {"eval": {"checkpoint_curve": True, "checkpoint_steps": [50]}}
+    assert [label for _, label in ev._checkpoint_targets(cfg, tmp_path, None)] == ["step50", "final"]
+    cfg = {"eval": {"checkpoint_curve": True, "checkpoint_steps": None}}
+    assert [label for _, label in ev._checkpoint_targets(cfg, tmp_path, None)] == [
+        "step50", "step100", "step150", "step200", "step226", "final"]
+    cfg = {"eval": {"checkpoint_curve": False, "checkpoint_steps": [50]}}
+    assert [label for _, label in ev._checkpoint_targets(cfg, tmp_path, None)] == ["final"]
+
+
+def test_a_missing_named_checkpoint_stops_the_evaluation(tmp_path, monkeypatch):
+    """The early controls are built from step 50. Without its checkpoint nothing is evaluated."""
+    _checkpoints(tmp_path, [100, 150])
+    cfg = {"model": {"id": "m", "dtype": "bfloat16"}, "_derived": {"output_dir": str(tmp_path)},
+           "eval": {"checkpoint_curve": True, "checkpoint_steps": [50]}}
+    monkeypatch.setattr(ev, "_eval_one", lambda *a, **k: pytest.fail("evaluated without the checkpoint"))
+    with pytest.raises(SystemExit, match="checkpoint-50"):
+        ev.run_accuracy(cfg)
+
+
+def test_checkpoints_evaluated_in_the_final_run():
+    """Step 50 of SFT and of SDFT in stage 1, because these two checkpoints are the early
+    controls. Every other run is evaluated after its last step only. The two runs with a
+    checkpoint keep all their checkpoints in training."""
+    from sdft.sft import save_total_limit
+    early = (REPO / "run_all.sh").read_text(encoding="utf-8")
+    assert "EARLY_STEP=50 " in early
+    with_step = {"sft_lora_7b_tooluse_s1", "sdft_ema_lora_7b_tooluse_s1"}
+    stems = {s for pair in FINAL_RUN.values() for s in pair if s}
+    assert with_step <= stems
+    for stem in sorted(stems):
+        cfg = config.load_config(E / f"{stem}.yaml")
+        if stem in with_step:
+            assert cfg["eval"]["checkpoint_curve"] is True and cfg["eval"]["checkpoint_steps"] == [50], stem
+            assert save_total_limit(cfg) is None, stem
+        else:
+            assert cfg["eval"]["checkpoint_curve"] is False, stem

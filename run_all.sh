@@ -98,7 +98,7 @@ stage2() {   # stage2 <sft_lora|sdft_ema_lora|sdft_frozen_lora> <tag>: continue 
   trained "$d" || return 1
   acc_done "$d/eval/final/science_eval_data" || r eval "$cfg" $tag
   acc_done "$d/eval/final/tooluse_holdout"   || r eval "$cfg" $tag --set data.dataset=tooluse --set 'eval.sets=[holdout]'
-  acc_done "$d/eval/final/tooluse_eval_data" || r eval "$cfg" $tag --set data.dataset=tooluse --set 'eval.sets=[eval_data]' --set eval.checkpoint_curve=false
+  acc_done "$d/eval/final/tooluse_eval_data" || r eval "$cfg" $tag --set data.dataset=tooluse --set 'eval.sets=[eval_data]'
   fg_done "$d/eval/forgetting"               || r eval "$cfg" $tag "${FG[@]}"
 }
 

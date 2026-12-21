@@ -18,7 +18,7 @@ sdft/                  the method
   labels.py            classes of Tool-Use examples by what their reference requires
   eval.py              python -m sdft.eval --config <config>
   config.py            merges the configs and writes the record of a run
-  analysis/            tables, statistical tests, planned comparisons, update norms, figures, audit
+  analysis/            tables, planned comparisons, update norms, figures, audit
 configs/               base.yaml holds every shared setting; an experiment states what differs
 data/                  Tool-Use and Science data of the paper's release, and the holdout
 notebooks/             one isolated experiment per block of the method
@@ -75,17 +75,14 @@ A run writes its adapter, its checkpoints and its record to `runs_final/<name>/`
 
 ## Results
 
-`results/records/` contains the record and the per-example results of every pilot run. The tables are rebuilt from them with:
+`results/records/` contains the record and the per-example results of every pilot run. The tables in `results/` were built from them by the code of the tag `pilot`. They contain tests over single examples (McNemar per run, a permutation test over examples). The final run does not use these tests, because the examples of one API are not independent, and the code of this branch no longer computes them. Its only tests are the planned comparisons of `DESIGN.md`.
 
 ```text
-python -m sdft.analysis.collect --root results/records --out results
-python -m sdft.analysis.stats   --root results/records --out results
-python -m sdft.analysis.figures
-python -m sdft.analysis.summary
-python -m sdft.analysis.audit   --root results/records --answers runs
+TABLES=<new folder> ./run_all.sh tables results/records               # the tables of this branch, from the pilot records
+python -m sdft.analysis.audit --root results/records --answers runs   # results/AUDIT.md
 ```
 
-`results/SUMMARY.md` lists every number on one page. `results/AUDIT.md` splits the Tool-Use results by class of example and by API; its sections on the scorer and on the Science answers need the stored answers in `runs/`.
+`results/SUMMARY.md` lists every number of the pilot on one page. `results/AUDIT.md` splits the Tool-Use results by class of example and by API; its sections on the scorer and on the Science answers need the stored answers in `runs/`. The tables of the final run go to `results/final/`.
 
 ## Notebooks
 

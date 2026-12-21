@@ -155,9 +155,8 @@ def test_base_only_runs_are_never_double_counted_as_arms(synthetic_runs, tmp_pat
 # ---------------------------------------------------------------------------
 # The acq50 control (an SFT stage-1 checkpoint promoted to runs/*acq50*, then
 # continued on stage 2) was arm "sft": aggregate.csv pooled it into the SFT seed
-# mean (n_seeds=6), significance.csv skipped every SFT-vs-acq50 pair as "same
-# arm", and method_effect.csv was right only because "acq50" < "seed" sorts the
-# control first, so the full-SFT run overwrote it in a dict.
+# mean (n_seeds=6), and method_effect.csv was right only because "acq50" < "seed"
+# sorts the control first, so the full-SFT run overwrote it in a dict.
 # ---------------------------------------------------------------------------
 def _chain(root, s1, s2, *, seed, s1_acc, s2_acc, objective="sft", teacher="none"):
     """A stage-1 run + the stage-2 run continued from it, laid out like the 7B tier."""
@@ -204,9 +203,6 @@ def test_acq50_is_its_own_arm_in_every_table(acq50_runs, tmp_path):
         assert ids["sft_lora_7b_science_s2_seed42"] == "sft"
         assert ids[f"sft_lora_7b_science_s2_{tag}_seed42"] == "sft_acq50", table
 
-    pairs = {frozenset((r["arm_id_a"], r["arm_id_b"])) for r in _read_csv(out / "significance.csv")}
-    assert frozenset(("sft", "sft_acq50")) in pairs, "SFT-vs-acq50 pairs were skipped as 'same arm'"
-
 
 def test_method_effect_uses_full_sft_whatever_the_dir_order(acq50_runs, tmp_path):
     root, _ = acq50_runs
@@ -223,7 +219,7 @@ def test_joint_ceiling_is_its_own_arm_not_a_second_sft_seed(tmp_path):
     """The joint-training ceiling (SFT on tooluse+science, data.dataset joint, seed 42) is also
     evaluated on tooluse/holdout. As arm "sft" it was a second SFT run in method_effect's seed-42
     cell (kept out only by "joint" < "tooluse" sort order before the duplicate guard, dropped
-    as a duplicate after it) and an "SFT" partner in significance.csv."""
+    as a duplicate after it)."""
     root = tmp_path / "runs"
     _chain(root, "sft_lora_7b_tooluse_s1_seed42", "sft_lora_7b_science_s2_seed42",
            seed=42, s1_acc=0.39, s2_acc=0.36)
@@ -240,9 +236,6 @@ def test_joint_ceiling_is_its_own_arm_not_a_second_sft_seed(tmp_path):
     assert not (out / "pairing_issues.csv").exists()
     agg = {(r["arm"], r["dataset"]) for r in _read_csv(out / "aggregate.csv")}
     assert ("sft_joint", "joint") in agg and ("sft", "joint") not in agg
-    sig_arms = {r["arm_id_a"] for r in _read_csv(out / "significance.csv")} | \
-               {r["arm_id_b"] for r in _read_csv(out / "significance.csv")}
-    assert "sft_joint" in sig_arms
 
 
 def test_method_effect_excludes_cells_with_two_runs_of_one_arm(tmp_path):
@@ -288,3 +281,18 @@ def test_humaneval_pass_at_1_is_picked_by_name_not_json_order(tmp_path):
     assert float(row["adapted"]) == pytest.approx(0.57)
     assert float(row["base"]) == pytest.approx(0.64)
     assert float(row["adapted_stderr"]) == pytest.approx(0.038)
+
+
+def test_the_tables_hold_no_test(acq50_runs, tmp_path):
+    """The only tests of the final run are the planned comparisons (DESIGN.md, section 6).
+    `collect` writes counts of gained and forgotten examples, and no p-value."""
+    root, _ = acq50_runs
+    out = tmp_path / "analysis"
+    _run_collect(root, out)
+
+    assert not (out / "significance.csv").exists()
+    ret = _read_csv(out / "retention.csv")
+    assert ret and {"forgot", "gained", "n_discordant"} <= set(ret[0])
+    for table in out.glob("*.csv"):
+        header = table.read_text(encoding="utf-8").splitlines()[0].lower()
+        assert "mcnemar" not in header and "sig_" not in header and "p_value" not in header, table.name

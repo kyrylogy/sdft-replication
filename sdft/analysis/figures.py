@@ -34,10 +34,9 @@ SCALE_ORDER = {"3b": 0, "7b": 1, "14b": 2}
 HEADLINE_TASKS = ["ifeval", "truthfulqa_mc2", "humaneval", "hellaswag", "mmlu", "winogrande"]
 TASK_LABEL = {"ifeval": "IFEval", "truthfulqa_mc2": "TruthfulQA-mc2", "humaneval": "HumanEval",
               "hellaswag": "HellaSwag", "mmlu": "MMLU", "winogrande": "WinoGrande"}
-RETENTION_SETS = {"tooluse/holdout": "Tool-Use holdout (seen APIs, n=100)",
-                  "tooluse/eval_data": "Tool-Use eval_data (unseen APIs, n=97)"}
+RETENTION_SETS = {"tooluse/holdout": "Tool-Use holdout", "tooluse/eval_data": "Tool-Use test set"}
 TABLES = ["results_long", "retention", "continual_metrics", "method_effect",
-          "forgetting", "gap_closed", "aggregate", "significance", "runs_index"]
+          "forgetting", "gap_closed", "aggregate", "runs_index"]
 
 
 def load_tables(adir):
@@ -159,6 +158,19 @@ def prep_retention_endpoints(t, sets=tuple(RETENTION_SETS), scale="7b"):
         for run, aid, s1, s2 in zip(sub["arm"], sub["arm_id"], sub["stage1_acc"], sub["stage2_acc"]):
             out.setdefault(es, {}).setdefault(_arm_id(aid, run), []).append((s1, s2))
     return out
+
+
+def retention_set_title(t, eval_set, scale="7b"):
+    """Name of the set with the number of evaluated examples, read from retention.csv: the
+    pilot evaluated 100 holdout rows, the final run evaluates 400."""
+    name = RETENTION_SETS.get(eval_set, eval_set)
+    r = t.get("retention")
+    if r is None or r.empty or "n" not in r:
+        return name
+    if "scale" in r:
+        r = r[r["scale"] == scale]
+    n = sorted({int(v) for v in r[r["eval_set"] == eval_set]["n"].dropna()})
+    return f"{name} (n={'/'.join(map(str, n))})" if n else name
 
 
 def prep_forgetting_bars(t, tasks=HEADLINE_TASKS, stage=1, scale="7b"):
@@ -339,7 +351,7 @@ def fig_retention_endpoints(t, out):
         ax.set_xticks([0, 1])
         ax.set_xticklabels(["after stage 1\n(Tool-Use)", "after stage 2\n(+ Science)"])
         ax.set_xlim(-0.3, 1.3)
-        ax.set_title(RETENTION_SETS.get(es, es), fontsize=10)
+        ax.set_title(retention_set_title(t, es), fontsize=10)
     axes[0][0].set_ylabel("Tool-Use accuracy")
     handles, labels = axes[0][0].get_legend_handles_labels()
     fig.legend(handles, labels, loc="lower center", ncol=len(labels), frameon=False, fontsize=8)

@@ -1,14 +1,18 @@
-"""Tests on the results of single examples (thesis, Sections 4.6 and 5.4).
+"""Results on single examples, descriptive (thesis, Sections 4.6 and 5.4).
 
     python -m sdft.analysis.stats [--root runs] [--out results]
 
 For the Tool-Use holdout and test set:
-  1. exact McNemar test per run, stage 1 against stage 2 on the same examples,
-  2. permutation test between two configurations on the per-example change, with random
-     sign flips and the seeds pooled. On the test set this is descriptive only, because the
-     examples of one API are not independent (see `planned.py`),
+  1. per run: accuracy after stage 1 and after stage 2 on the same examples, with the number
+     of gained and forgotten examples,
+  2. per pair of configurations: the difference of the change from stage 1 to stage 2,
   3. regression of backward transfer on the accuracy after stage 1, and the spread between
      the configurations after each stage.
+
+This script computes no test. The examples of one API are not independent, so a test over
+examples gives p-values that are too small. The tests of the final run are the planned
+comparisons in `planned.py` (DESIGN.md, section 6). `perm_test` stays for notebook 6, which
+shows the tests of the pilot.
 
 Writes `final_stats.txt`.
 """
@@ -44,7 +48,8 @@ def paired_bwt_items(s1, s2):
 
 
 def perm_test(diffs, iters=20000, seed=0):
-    """Two-sided sign-flip permutation on paired per-item differences."""
+    """Two-sided sign-flip permutation on paired per-item differences. Not called by `main`:
+    it takes every example as an independent unit (see the module text)."""
     diffs = [d for d in diffs if d is not None]
     if not diffs:
         return None, 0
@@ -56,7 +61,7 @@ def perm_test(diffs, iters=20000, seed=0):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Per-sample retention inference -> final_stats.txt")
+    ap = argparse.ArgumentParser(description="Results on single examples -> final_stats.txt")
     ap.add_argument("--root", default=str(RUNS))
     ap.add_argument("--out", default=str(RESULTS), help="directory for final_stats.txt")
     args = ap.parse_args()
@@ -77,41 +82,41 @@ def main():
     for eset in ["holdout", "eval_data"]:
         emit(f"\n================ tooluse/{eset} ================")
 
-        # ---- 1. per-chain McNemar: stage-1 vs stage-2 on identical items ----
-        emit(f"{'group':12} {'seed':>5} {'acc1':>7} {'acc2':>7} {'bwt':>8} {'0->1':>5} {'1->0':>5} {'disc':>5} {'p_mcnemar':>10}")
+        # ---- 1. per chain: stage 1 against stage 2 on the same examples ----
+        emit(f"{'group':14} {'seed':>5} {'n':>5} {'acc1':>7} {'acc2':>7} {'bwt':>8} {'0->1':>5} {'1->0':>5}")
         items = {}  # (group, seed) -> per-item BWT list, for the arm comparisons below
         for g in sorted(chains):
             for seed in sorted(chains[g]):
                 c = chains[g][seed]
                 s1, s2 = per(c["s1"], eset), per(c["s2"], eset)
                 if s1 is None or s2 is None:
-                    emit(f"{g:12} {seed:>5}  MISSING per-sample ({'s1' if s1 is None else 's2'})")
+                    emit(f"{g:14} {seed:>5}  MISSING per-sample ({'s1' if s1 is None else 's2'})")
                     continue
-                b01, c10, n, p = mcnemar_exact(s1, s2)  # 0->1 gains, 1->0 losses
+                b01, c10, _, _ = mcnemar_exact(s1, s2)  # 0->1 gains, 1->0 losses
                 graded = [(a, b) for a, b in zip(s1, s2) if a is not None and b is not None]
                 a1 = st.mean(a for a, _ in graded)
                 a2 = st.mean(b for _, b in graded)
                 items[(g, seed)] = paired_bwt_items(s1, s2)
-                emit(f"{g:12} {seed:>5} {a1:>7.4f} {a2:>7.4f} {a2-a1:>+8.4f} {b01:>5} {c10:>5} {n:>5} {p:>10.4f}")
+                emit(f"{g:14} {seed:>5} {len(graded):>5} {a1:>7.4f} {a2:>7.4f} {a2-a1:>+8.4f} {b01:>5} {c10:>5}")
 
-        # ---- 2. seed-blocked paired permutation between arms on per-item BWT ----
-        emit("\narm comparisons (per-item BWT diff, seeds as blocks, sign-flip permutation):")
-        if eset == "eval_data":
-            emit("  (descriptive only: the examples of one API are not independent, so these p-values are")
-            emit("   too small. The planned comparison with the API as the unit is in planned_comparisons.md)")
-        for ga, gb in [("sdft_ema", "sft"), ("sdft_ema", "sft_acq50"), ("sft", "sft_acq50")]:
+        # ---- 2. difference of the change between two configurations, no test ----
+        emit("\ndifference of the change from stage 1 to stage 2 (seeds pooled, no test; the tests")
+        emit("are in planned_comparisons.md):")
+        for ga, gb in [("sdft_ema", "sft"), ("sdft_ema", "sft_acq50"), ("sdft_ema_acq50", "sft"),
+                       ("sdft_frozen", "sdft_ema"), ("sft", "sft_acq50")]:
+            if ga not in chains or gb not in chains:
+                continue
             diffs = []
             for seed in sorted(set(chains.get(ga, {})) & set(chains.get(gb, {}))):
                 da, db = items.get((ga, seed)), items.get((gb, seed))
                 if da is None or db is None:
                     continue
                 diffs += [None if (x is None or y is None) else x - y for x, y in zip(da, db)]
-            p, n = perm_test(diffs)
-            if p is None:
+            graded = [d for d in diffs if d is not None]
+            if not graded:
                 emit(f"  {ga} vs {gb}: no paired items")
             else:
-                graded = [d for d in diffs if d is not None]
-                emit(f"  {ga:9} vs {gb:9}: mean_bwt_diff={st.mean(graded):+.4f}  n_item_pairs={n}  p={p:.4f}")
+                emit(f"  {ga:14} vs {gb:10}: mean_bwt_diff={st.mean(graded):+.4f}  n_item_pairs={len(graded)}")
 
         # ---- 3. attractor: BWT vs stage-1 accuracy across chains ----
         pts = []  # (stage1_acc, bwt, group, seed)
@@ -134,12 +139,12 @@ def main():
             by_stage = defaultdict(list)
             for a1, bwt, g, _ in pts:
                 by_stage[g].append((a1, a1 + bwt))
-            emit(f"  {'group':12} {'stage1_mean':>12} {'stage2_mean':>12}")
+            emit(f"  {'group':14} {'stage1_mean':>12} {'stage2_mean':>12}")
             g_means = {}
             for g, vals in sorted(by_stage.items()):
                 m1, m2 = st.mean(v[0] for v in vals), st.mean(v[1] for v in vals)
                 g_means[g] = (m1, m2)
-                emit(f"  {g:12} {m1:>12.4f} {m2:>12.4f}")
+                emit(f"  {g:14} {m1:>12.4f} {m2:>12.4f}")
             s1v, s2v = [m[0] for m in g_means.values()], [m[1] for m in g_means.values()]
             emit(f"  across-arm spread (max-min): stage1={max(s1v)-min(s1v):.4f}  stage2={max(s2v)-min(s2v):.4f}")
 

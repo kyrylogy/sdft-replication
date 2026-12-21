@@ -4,4 +4,3 @@
 experiment: {name: sft_lora_7b_joint_s1}
 method: {objective: sft, teacher: none}
 data: {dataset: joint}
-eval: {checkpoint_curve: false}

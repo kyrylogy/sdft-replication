@@ -3,8 +3,8 @@
 Proposed on 2026-12-21. This file becomes fixed with the tag `final-design`. After the tag,
 nothing in it changes and the final run is launched once from that commit.
 
-One entry is still open: the settings of the six benchmarks (section 5). The calibration on the
-base model fills it in before the tag.
+One entry is still open: the settings of IFEval, HumanEval and TruthfulQA (section 5). The
+calibration on the base model fills it in before the tag.
 
 ## 1. What is trained
 
@@ -78,6 +78,10 @@ without loss, and a moving-average rate of 0.01.
 A checkpoint is saved every 50 steps. The adapter after the last step is evaluated. No
 checkpoint is selected by a validation result.
 
+One checkpoint is evaluated besides the last step: step 50 of the SFT run and of the SDFT run
+in stage 1, because these two checkpoints are the early controls. The other checkpoints are not
+evaluated (section 5).
+
 ## 4. What the run refuses
 
 - A run stops if code, configs or data differ from the commit (`runtime.require_committed_code`).
@@ -99,6 +103,10 @@ is stored.
   its prompt.
 - Every adapter after stage 1 is evaluated on both Tool-Use sets. Every adapter after stage 2
   is evaluated on both Tool-Use sets and on Science.
+- This gives about 30,000 answers and, with the times of the pilot, about 60 GPU-hours. The
+  pilot also evaluated every saved checkpoint. For the final run that would be about 111,000
+  answers and 250 GPU-hours, most of them for Science answers of checkpoints that no comparison
+  uses. The final run therefore has no curve over the checkpoints.
 
 **Benchmarks.** HellaSwag, HumanEval, IFEval, MMLU, TruthfulQA and Winogrande in the LM
 Evaluation Harness 0.4.9.1, for the base model and every adapter, with the result of every
@@ -111,17 +119,22 @@ pilot's base scores against the paper's row:
 |---|---|---|---|
 | HellaSwag | 62.0 | 80.5 (normalised), 62.0 (raw) | pilot setting, raw accuracy |
 | MMLU | 71.7 | 71.7 | pilot setting |
-| Winogrande | 71.1 | 70.9 | open: calibration |
+| Winogrande | 71.1 | 70.9 | pilot setting; the difference is 3 of 1,267 examples |
 | HumanEval | 65.8 | 64.0 | open: calibration |
 | IFEval | 74.3 | 56.2 | open: calibration |
 | TruthfulQA | 47.9 | 64.7 (several correct options) | open: calibration |
+
+The calibration tests these settings on the base model: IFEval and HumanEval with the chat
+template, HumanEval both as `humaneval` and as `humaneval_instruct`, and TruthfulQA with one
+correct option (`truthfulqa_mc1`) without the chat template.
 
 Rule for the open rows, fixed before the calibration is run:
 
 1. A setting that gives the paper's base score within 0.1 points is taken.
 2. If no tested setting does, IFEval and HumanEval run with the chat template, because that is
-   how the model is used, and the other benchmarks keep the pilot setting. The difference to
-   the paper is reported.
+   how the model is used. HumanEval then runs as `humaneval_instruct`, the form of the task
+   that is written for the chat template. TruthfulQA keeps the pilot setting. The difference
+   to the paper is reported.
 
 ## 6. Planned comparisons
 
@@ -154,8 +167,12 @@ Secondary, reported with the same statistic and without correction:
   SFT.
 
 Descriptive only, without a test: the accuracy by class of example on the holdout and on the
-test set, the forgotten and gained examples by class, the test set by API, joint SFT,
-teacher-sampled distillation, and the accuracy of the saved checkpoints.
+test set, the forgotten and gained examples by class, the test set by API, joint SFT and
+teacher-sampled distillation.
+
+The tables script computes no other test. The pilot tested single examples (McNemar per run, a
+permutation test over examples); these tests are removed from the script, because the examples
+of one API are not independent.
 
 ## 7. Limits that go into the text
 

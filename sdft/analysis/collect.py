@@ -5,11 +5,14 @@
 Reads every `<root>/*/resolved_config.yaml` with its evaluation results and writes:
     results_long, runs_index   every accuracy and benchmark score, and what exists per run
     retention                  Tool-Use accuracy after stage 1 and stage 2, backward transfer,
-                               forgotten and gained examples, exact McNemar test per run
+                               forgotten and gained examples
     continual_metrics          Science accuracy, retained Tool-Use accuracy and their mean (ACC)
     method_effect              SDFT minus SFT per seed
     forgetting                 change of each benchmark against the base model
-    gap_closed, significance, aggregate
+    gap_closed, aggregate
+
+The tables hold no test. The planned comparisons are computed by `planned.py`, and they are
+the only tests of the final run (DESIGN.md, section 6).
 
 A pair of runs that disagrees on scale, seed, scorer or number of solved examples in the
 benchmark prompts is left out of the tables and listed in `pairing_issues.csv`.
@@ -137,7 +140,10 @@ def load_runs(root):
 # Paired McNemar exact (two-sided binomial on discordant pairs)
 # ---------------------------------------------------------------------------
 def mcnemar_exact(a, b):
-    """Returns (b01, c10, n_disc, p). b01 = a-wrong/b-right, c10 = a-right/b-wrong."""
+    """Returns (b01, c10, n_disc, p). b01 = a-wrong/b-right, c10 = a-right/b-wrong.
+
+    The tables take only the counts. The p-value treats the examples as independent, which
+    the examples of one API are not; it is kept for the pilot's analysis in notebook 6."""
     b01 = c10 = 0
     for x, y in zip(a or [], b or []):
         if x is None or y is None:
@@ -233,9 +239,9 @@ def main():
                 excluded_pairs.add((m["run"], m["stage1_run"]))
                 continue
             if s1["per_sample"] and s2["per_sample"]:
-                b01, c10, ndisc, p = mcnemar_exact(s1["per_sample"], s2["per_sample"])
-            else:   # no per-item scores: not computable, rather than "0 items changed, p=1"
-                b01 = c10 = ndisc = p = None
+                b01, c10, ndisc, _ = mcnemar_exact(s1["per_sample"], s2["per_sample"])
+            else:   # no per-item scores: not computable, rather than "0 items changed"
+                b01 = c10 = ndisc = None
             ret.append({"arm": m["run"], "arm_id": m["arm"], "stage1_run": m["stage1_run"],
                         "scale": m["scale"], "seed": m["seed"], "eval_set": f"{edset}/{eset}",
                         "n": s2["n"], "acquisition": round(s1["accuracy"], 4),
@@ -243,9 +249,7 @@ def main():
                         "bwt": round(s2["accuracy"] - s1["accuracy"], 4),
                         "retention_abs": round(s2["accuracy"] - s1["accuracy"], 4),
                         "retention_pct": round(100 * s2["accuracy"] / s1["accuracy"], 1),
-                        "forgot": c10, "gained": b01, "n_discordant": ndisc,
-                        "mcnemar_p": None if p is None else round(p, 4),
-                        "sig_05": None if p is None else p < 0.05})
+                        "forgot": c10, "gained": b01, "n_discordant": ndisc})
         # continual metrics: ACC = mean(science acq, tool-use retention) — both stage-2, always safe.
         # bwt_tooluse needs the stage-1 pair, so it INHERITS the retention exclusion (no leak): a
         # pair dropped from retention.csv yields bwt_tooluse=None here, not a contaminated number.
@@ -264,7 +268,7 @@ def main():
     write_csv(out / "retention.csv", ret,
               ["arm", "arm_id", "stage1_run", "scale", "seed", "eval_set", "n", "acquisition",
                "stage1_acc", "stage2_acc", "bwt", "retention_abs", "retention_pct",
-               "forgot", "gained", "n_discordant", "mcnemar_p", "sig_05"])
+               "forgot", "gained", "n_discordant"])
     write_csv(out / "continual_metrics.csv", cont,
               ["arm", "arm_id", "scale", "seed", "science_acc", "tooluse_retained", "bwt_tooluse", "ACC"])
 
@@ -348,31 +352,6 @@ def main():
     write_csv(out / "gap_closed.csv", gap,
               ["arm", "scale", "eval_set", "base", "arm_acc", "ceiling", "gap_closed_pct", "note"])
 
-    # --- significance (arm vs arm, EXPLORATORY, uncorrected) ---
-    # Grouped by STAGE too, so stage-1 (acquisition) arms are never McNemar'd against stage-2
-    # (retention) arms — that cross-stage comparison would confound a stage effect with a method
-    # effect. p-values are per-pair and UNCORRECTED: the confirmatory endpoint is
-    # retention.csv + method_effect.csv, not this table.
-    by_eval = defaultdict(list)
-    for r in acc.values():
-        if r["checkpoint"] == "final" and r.get("per_sample"):
-            by_eval[(r["scale"], r["seed"], r["stage"], r["eval_dataset"], r["eval_set"])].append(r)
-    sig = []
-    for (scale, seed, stage, edset, eset), recs in by_eval.items():
-        for i in range(len(recs)):
-            for j in range(i + 1, len(recs)):
-                a, b = recs[i], recs[j]
-                if a["arm"] == b["arm"]:
-                    continue   # same arm (shouldn't collide within a cell); skip degenerate pairs
-                b01, c10, ndisc, p = mcnemar_exact(a["per_sample"], b["per_sample"])
-                sig.append({"scale": scale, "seed": seed, "stage": stage, "eval_set": f"{edset}/{eset}",
-                            "arm_id_a": a["arm"], "arm_a": a["run"], "arm_id_b": b["arm"], "arm_b": b["run"],
-                            "acc_a": round(a["accuracy"], 4), "acc_b": round(b["accuracy"], 4),
-                            "n_discordant": ndisc, "mcnemar_p": round(p, 4), "sig_05_uncorrected": p < 0.05})
-    write_csv(out / "significance.csv", sig,
-              ["scale", "seed", "stage", "eval_set", "arm_id_a", "arm_a", "arm_id_b", "arm_b",
-               "acc_a", "acc_b", "n_discordant", "mcnemar_p", "sig_05_uncorrected"])
-
     # --- aggregate (seed mean +/- std) ---
     groups = defaultdict(list)
     for r in acc.values():
@@ -392,7 +371,7 @@ def main():
 
     print(f"\n[collect] {len(runs)} runs | retention:{len(ret)} continual:{len(cont)} "
           f"method_effect:{len([r for r in method if r['seed']=='MEAN'])} "
-          f"forgetting:{len(forg)} gap:{len(gap)} sig:{len(sig)} | issues:{len(issues)}")
+          f"forgetting:{len(forg)} gap:{len(gap)} | issues:{len(issues)}")
     print(f"[collect] tables -> {out}/")
     if args.strict and issues:
         raise SystemExit(f"[collect] --strict: {len(issues)} pairing invariant(s) failed")

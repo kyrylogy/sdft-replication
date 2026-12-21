@@ -1,4 +1,7 @@
 # SDFT on Tool-Use (stage 1). The teacher is a moving average of the student.
+# The checkpoint after 50 steps is kept and evaluated: it becomes the early control
+# (`./run_all.sh`, EARLY_STEP).
 experiment: {name: sdft_ema_lora_7b_tooluse_s1}
 method: {objective: sdft, teacher: ema}
 vllm: {enabled: true}
+eval: {checkpoint_curve: true, checkpoint_steps: [50]}

@@ -114,12 +114,17 @@ def _eval_one(model_id, adapter, cfg, device, dtype, out_dir, label):
 
 
 def _checkpoint_targets(cfg, run_dir, adapter_override):
-    """[(adapter, label)]: every saved checkpoint if `eval.checkpoint_curve` is set, then the
-    final adapter."""
+    """[(adapter, label)]: saved checkpoints if `eval.checkpoint_curve` is set, then the final
+    adapter. `eval.checkpoint_steps` names the steps; without it every saved checkpoint is
+    evaluated, and the checkpoint of the last step then repeats the final adapter."""
     targets = []
     if cfg["eval"].get("checkpoint_curve"):
-        steps = {int(p.name.split("-")[-1]): p for p in run_dir.glob("checkpoint-*")
-                 if p.name.split("-")[-1].isdigit() and (p / "adapter_config.json").exists()}
+        wanted = cfg["eval"].get("checkpoint_steps")
+        if wanted is not None:
+            steps = {int(s): run_dir / f"checkpoint-{int(s)}" for s in wanted}
+        else:
+            steps = {int(p.name.split("-")[-1]): p for p in run_dir.glob("checkpoint-*")
+                     if p.name.split("-")[-1].isdigit() and (p / "adapter_config.json").exists()}
         targets += [(str(steps[s]), f"step{s}") for s in sorted(steps)]
     targets.append((adapter_override or str(run_dir / "lora_adapter"), "final"))
     return targets
@@ -171,6 +176,12 @@ def run_accuracy(cfg, adapter_override=None, use_base=False):
         return res
 
     targets = _checkpoint_targets(cfg, run_dir, adapter_override)
+    # A named step is evaluated because a later run is built from it (the early controls), so
+    # its absence stops the evaluation before anything is written.
+    named = {f"step{int(s)}" for s in cfg["eval"].get("checkpoint_steps") or []}
+    missing = [a for a, label in targets if label in named and not (Path(a) / "adapter_config.json").exists()]
+    if missing:
+        raise SystemExit(f"[eval] no checkpoint at {missing} (eval.checkpoint_steps)")
     all_res = {}
     for adapter, label in targets:
         if not Path(adapter).exists():

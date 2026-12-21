@@ -8,12 +8,19 @@ repository and can be rebuilt with the commands at the end. The design itself is
 
 - All existing runs are the **pilot**. They are tagged and archived (step 0).
 - The checks without a GPU (step 1) are done, and their decisions are taken.
-- The design of the final run is written and coded (step 3): `DESIGN.md`, 67 tests.
-- Two things are open before the tag `final-design`:
-  1. The session on the GPU machine: calibration of the benchmarks and one memory check.
+- The design of the final run is written and coded (step 3): `DESIGN.md`, 72 tests.
+- Three things are open before the tag `final-design`:
+  1. The session on the GPU machine: calibration of three benchmarks and one memory check.
   2. Your reading of `DESIGN.md`, sections 1 and 6.
+  3. Your word on which checkpoints are evaluated (see "Cost of the accuracy evaluations").
+     The code now evaluates only what the comparisons need.
 - The second ToolAlpaca test set is out. The conversion test failed (see "Decision D").
 - The branch and the tag `pilot` are not pushed, and the pilot archive exists on the laptop only.
+- **Before the push:** the three commits that are not on GitHub yet carry a co-author line for
+  Claude in their messages: `5b8b0b4` (the tag `pilot`) and the two commits of 2026-12-07 and
+  2026-12-21 after it. Removing the line rewrites these three commits and moves the tag. The
+  files and dates stay the same, and the hashes change. Sixteen older commits on GitHub carry
+  the line as well and stay as they are. Commits from 2026-12-21 on have no such line.
 
 ## Framing of the results
 
@@ -202,10 +209,13 @@ of 400, training uses about 90% of the paper's file.
 |---|---|---|---|
 | HellaSwag | 62.0 | 80.5 normalised, 62.0 raw | No. The paper reports the raw accuracy, which is in the same result file. |
 | MMLU | 71.7 | 71.7 | No |
-| Winogrande | 71.1 | 70.9 | Yes, at batch size 1. The gap is 3 of 1,267 examples. |
-| HumanEval | 65.8 | 64.0 | Yes. The gap is 3 of 164 problems. |
-| IFEval | 74.3 | 56.2 | Yes |
-| TruthfulQA | 47.9 | 64.7 (several correct options) | Yes |
+| Winogrande | 71.1 | 70.9 | No. The gap is 3 of 1,267 examples, and the pilot setting stays. |
+| HumanEval | 65.8 | 64.0 | Yes, both forms with the chat template. The gap is 3 of 164 problems. |
+| IFEval | 74.3 | 56.2 | Yes, with the chat template |
+| TruthfulQA | 47.9 | 64.7 (several correct options) | Yes, with one correct option |
+
+  Only IFEval and TruthfulQA differ clearly from the paper. Following the review of 2026-12-21
+  the calibration has two commands and no further benchmark.
 
 - **Equal steps.** In the pilot SFT took 248 steps on Tool-Use and the distillation runs 246. The
   distillation sampler drops an incomplete last batch, and the SFT trainer takes a smaller last
@@ -251,9 +261,47 @@ set (−9.62 points) and gives p = 0.25 with the API as the unit, where the test
   `sdft/analysis/figures.py`, the metric of HellaSwag in `sdft/analysis/collect.py`, and a check
   of `per_prompt.py` against the real files of the harness.
 - The check before stage 2 reads the first 100 holdout rows, as in the pilot.
-- Accuracy evaluation takes longer than in the pilot, because the holdout has 400 rows and the
-  pilot did not record its time. If it becomes a problem, `eval.checkpoint_curve=false` for
-  stage 2 saves the most. The step-50 evaluation of stage 1 is needed for the early controls.
+- Evaluated checkpoints: the adapter after the last step of every run, and step 50 of the SFT
+  and the SDFT run in stage 1 (`eval.checkpoint_steps`). See the next section for the cost.
+- The tables script computes no test besides the planned comparisons. The McNemar test per run,
+  the permutation test over examples and `significance.csv` are removed from `collect`, `stats`
+  and `summary`. Notebook 6 still shows these tests for the pilot.
+- The figure of the two Tool-Use sets no longer says "seen APIs" and "unseen APIs", and it reads
+  the number of examples from the table.
+
+### Cost of the accuracy evaluations
+
+The pilot did not log the time of its evaluations, but its result files carry their time of
+writing. The time between two files gives the time of one evaluation. Median of the pilot, in
+seconds per answer:
+
+| Adapter after | Trained with | Holdout | Test set | Science |
+|---|---|---|---|---|
+| Stage 1 | SFT | 3.3 | 2.2 | – |
+| Stage 1 | distillation | 3.4 | 3.6 | – |
+| Stage 2 | SFT | 4.5 | 3.7 | 10.4 |
+| Stage 2 | distillation | 7.9 | 7.4 | 16.5 |
+
+Science answers are long (1,300 to 1,900 characters), and every answer is generated alone.
+
+| What is evaluated | Answers | GPU-hours |
+|---|---|---|
+| As coded until 2026-12-21: every saved checkpoint and the final adapter, as in the pilot | 111,000 | 248 |
+| Now: the final adapter of every run, and step 50 of SFT and SDFT in stage 1 | 30,000 | 61 |
+
+- Of the 248 hours, 205 belong to stage 2, and 46 evaluate the checkpoint of the last step,
+  which holds the same weights as the final adapter (35 of 35 such pairs in the pilot records
+  have identical results).
+- Of the 61 hours, 34 are Science answers of the 18 adapters that are trained on Science.
+- Adding a curve back costs: stage 2 on the holdout at steps 50, 100 and 150, 33 hours; stage 2
+  on Science at the same steps, 89 hours; stage 1 on both Tool-Use sets at steps 100, 150 and
+  200, 19 hours. One line per config turns a curve on (`eval.checkpoint_steps`).
+- No comparison of `DESIGN.md` uses a curve. The pilot's curves stay in its records.
+- The whole final run is then about 140 GPU-hours, or 6 days on one GPU: 27 for training, 52
+  for the benchmarks and 61 for the accuracy evaluations. With every checkpoint it would be
+  about 330 GPU-hours, or 14 days.
+- These times assume the pilot's machine and that the 300 new holdout rows take as long per
+  answer as the first 100.
 
 ### 16. Guard and tables
 
@@ -310,22 +358,29 @@ Proposed by Claude on 2026-12-21, to be confirmed with your reading of `DESIGN.m
 - The rule for a benchmark whose paper score no setting reproduces (`DESIGN.md`, section 5).
 - The memory check as part of the GPU session.
 - Benchmarks also for the three joint SFT adapters, which the pilot did not run.
+- No curve over the checkpoints: only the final adapters and step 50 of SFT and SDFT in stage 1
+  are evaluated (61 instead of 248 GPU-hours).
+- If no tested setting of HumanEval reproduces the paper's score, the final run uses
+  `humaneval_instruct` with the chat template.
+- The check before stage 2 on the first 100 holdout rows, as in the pilot.
 
 ## What is needed, and from whom
 
 | What | Needs | Who |
 |---|---|---|
+| Remove the co-author line from the three unpushed commits | Your approval of the rewrite, before the push | Claude |
 | Push `paper-cleanup` and the tag `pilot`, copy `archive/` to a second place | Your GitHub login, a second machine | You |
 | The GPU session below | A GPU for about an hour, no trained weights | You, on the GPU machine after `git pull` |
+| Say which checkpoints are evaluated | The cost table above | You |
 | Enter the calibrated settings (item 14) | The `calibration/` folder back on the laptop | Claude |
 | Read `DESIGN.md`, sections 1 and 6 | – | You |
 | Tag `final-design` and push it | Your word | Claude |
-| Step 4, the final run | The GPU machine for several days, no pilot weights | You launch it |
+| Step 4, the final run | The GPU machine for about 6 days, no pilot weights | You launch it |
 
-From the pilot timings, the final run needs about 27 GPU-hours of training and about 1.4
-GPU-hours of benchmarks for each of 37 models (36 adapters and the base model). Together that is
-about 80 GPU-hours without the accuracy evaluations. The benchmark time can change with the
-calibrated settings.
+From the pilot timings, the final run needs about 27 GPU-hours of training, about 1.4 GPU-hours
+of benchmarks for each of 37 models (36 adapters and the base model), and about 61 GPU-hours of
+accuracy evaluations. Together that is about 140 GPU-hours. The benchmark time can change with
+the calibrated settings.
 
 ## The session on the GPU machine
 
@@ -337,37 +392,30 @@ one loses nothing of the others. Bring the folder back without the adapter in
 ```text
 export HF_HOME=$HOME/hf_cache HF_ALLOW_CODE_EVAL=1 CUDA_VISIBLE_DEVICES=<gpu>
 lme() { .venv/bin/python -m lm_eval --model hf --model_args pretrained=Qwen/Qwen2.5-7B-Instruct,dtype=bfloat16 \
-            --log_samples --confirm_run_unsafe_code "$@"; }
+            --batch_size 8 --log_samples --confirm_run_unsafe_code "$@"; }
 
 # 1. With the chat template: IFEval and both forms of HumanEval
-lme --batch_size 8 --apply_chat_template --output_path calibration/chat_template \
-    --tasks ifeval,humaneval,humaneval_instruct
+lme --apply_chat_template --output_path calibration/chat_template --tasks ifeval,humaneval,humaneval_instruct
 
-# 2. With the chat template: both forms of TruthfulQA
-lme --batch_size 8 --apply_chat_template --output_path calibration/chat_template_truthfulqa \
-    --tasks truthfulqa_mc1,truthfulqa_mc2
+# 2. Without it: TruthfulQA with one correct option
+lme --output_path calibration/plain --tasks truthfulqa_mc1
 
-# 3. Without it: the other form of TruthfulQA and of HumanEval
-lme --batch_size 8 --output_path calibration/plain --tasks truthfulqa_mc1,humaneval_instruct
-
-# 4. Without it, one prompt at a time: do the small gaps of Winogrande and HumanEval come from batching?
-lme --batch_size 1 --output_path calibration/plain_batch1 --tasks winogrande,humaneval
-
-# 5. TruthfulQA with generated answers. It needs more packages and may fail.
-lme --batch_size 8 --output_path calibration/plain_gen --tasks truthfulqa_gen
-
-# 6. Memory at the new limits: one SDFT step on the 32 longest examples
+# 3. Memory at the new limits: one SDFT step on the 32 longest examples
 GPU=<gpu> ./run.sh train configs/experiments/sdft_ema_lora_7b_tooluse_s1.yaml \
     --set data.longest_first=true --set data.max_samples=32 --set train.num_train_epochs=1 \
     --set runtime.output_root=calibration/memory --set runtime.report_to=none --set experiment.tag=memory
 ```
 
-- **Scores to reproduce:** IFEval 74.3, HumanEval 65.8, TruthfulQA 47.9, Winogrande 71.1.
-- **Command 6 passes** if the step ends without an out-of-memory error. Note the highest memory
-  that `nvidia-smi` shows during it. The longest prompt has 2,024 tokens and a sample can add
-  1,024, so the step needs headroom above what it shows.
-- **If command 6 stops with "uncommitted changes":** the checkout on the machine has local
+- **Commands 1 and 2 are the calibration.** Scores to reproduce: IFEval 74.3, HumanEval 65.8,
+  TruthfulQA 47.9. The rule that turns the scores into settings is in `DESIGN.md`, section 5.
+- **Command 3 is a proposal of Claude.** The prompt limit doubles against the pilot, and an
+  out-of-memory error after the tag would reopen the design. It passes if the step ends without
+  such an error. Note the highest memory that `nvidia-smi` shows during it. The longest prompt
+  has 2,024 tokens and a sample can add 1,024, so the step needs headroom above what it shows.
+- **If command 3 stops with "uncommitted changes":** the checkout on the machine has local
   edits to code, configs or data. Stash them. The pilot ran from such a checkout.
+- Dropped after the review of 2026-12-21: TruthfulQA with the chat template and with generated
+  answers, and Winogrande and HumanEval at batch size 1.
 - Item 9, optional: command 1 with `peft=runs/<run>/lora_adapter` added to the model arguments,
   for the six stage-2 adapters of SFT and SDFT.
 
@@ -385,6 +433,9 @@ GPU=<gpu> ./run.sh train configs/experiments/sdft_ema_lora_7b_tooluse_s1.yaml \
 | 2026-12-21 | `run_all.sh` | The final run and the tables command |
 | 2026-12-21 | `sdft/analysis/planned.py`, `per_prompt.py`, `test_set_origin.py` | New: planned comparisons, results of single prompts, origin of the test set |
 | 2026-12-21 | `tests/test_design.py`, `tests/test_planned.py`, `tests/test_run_all.sh` | New and updated tests |
+| 2026-12-21 | `sdft/analysis/collect.py`, `stats.py`, `summary.py` | No test over single examples in the tables script |
+| 2026-12-21 | `sdft/analysis/figures.py` | Titles of the two Tool-Use sets without "seen" and "unseen", with the number of examples from the table |
+| 2026-12-21 | `sdft/eval.py`, `configs/` | `eval.checkpoint_steps`: only step 50 of SFT and SDFT in stage 1 is evaluated besides the final adapters |
 
 Notebooks 1, 5 and 7 read the holdout through the package and now get 400 rows. They show the
 pilot and are executed again after the final run.
@@ -392,7 +443,7 @@ pilot and are executed again after the final run.
 ## Commands
 
 ```text
-python -m pytest                                   # 67 tests
+python -m pytest                                   # 72 tests
 bash tests/test_run_all.sh                         # 12 tests of the launch script
 python -m sdft.holdout --check                     # the holdout on disk is the fixed draw
 ./run_all.sh preflight                             # rows, steps and limits of every training config

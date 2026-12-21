@@ -1,3 +1,6 @@
 # SFT on Tool-Use (stage 1).
+# The checkpoint after 50 steps is kept and evaluated: it becomes the early control
+# (`./run_all.sh`, EARLY_STEP).
 experiment: {name: sft_lora_7b_tooluse_s1}
 method: {objective: sft, teacher: none}
+eval: {checkpoint_curve: true, checkpoint_steps: [50]}

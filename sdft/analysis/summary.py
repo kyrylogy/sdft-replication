@@ -84,10 +84,9 @@ def retention_section(ret):
             rows.append([es, LABEL[a], cell(dict(zip(g["seed"], s1))), cell(dict(zip(g["seed"], s2))),
                          cell(dict(zip(g["seed"], [100 * (y - x) for x, y in zip(s1, s2)])), "{:+.1f}"),
                          f"{g['forgot'].sum():.0f}/{right1} ({g['forgot'].sum() / right1:.1%})",
-                         f"{g['gained'].sum():.0f}/{n * len(g) - right1} ({g['gained'].sum() / (n * len(g) - right1):.1%})",
-                         " / ".join(f"{p:.3f}" for p in g.set_index("seed").reindex(SEEDS)["mcnemar_p"].dropna())])
+                         f"{g['gained'].sum():.0f}/{n * len(g) - right1} ({g['gained'].sum() / (n * len(g) - right1):.1%})"])
     return table(["Set", "Arm", "After stage 1", "After stage 2", "BWT (pp)", "Forgot (pooled)",
-                  "Gained (pooled)", "McNemar p per seed"], rows)
+                  "Gained (pooled)"], rows)
 
 
 def continual_section(cm, rl):
@@ -171,6 +170,7 @@ def main():
     t = load_tables(adir)
     rl, ri = t["results_long"], t["runs_index"]
     ad_path, fs_path = adir / "adapter_distance.csv", adir / "final_stats.txt"
+    pc_path = adir / "planned_comparisons.md"
     doc = [
         "# Results summary",
         "",
@@ -182,12 +182,15 @@ def main():
         "BWT = accuracy after stage 2 − after stage 1. Forgot / gained: items right after stage 1 and wrong "
         "after stage 2, and the reverse, pooled over seeds.", "", retention_section(t["retention"]), "",
         "## Continual-learning average", "", continual_section(t["continual_metrics"], rl), "",
-        "## General capability (lm-eval, 0-shot, no chat template)", "", battery_section(rl, ri), "",
+        "## General capability (LM Evaluation Harness, 0-shot; settings in DESIGN.md, section 5)", "", battery_section(rl, ri), "",
         "## LoRA update norm", "",
         norms_section(pd.read_csv(ad_path)) if ad_path.exists() else "(no adapter_distance.csv)", "",
         "## Training cost (W&B)", "", cost_section(Path(args.wandb)), "",
-        "## Per-item tests (`final_stats.txt`)", "",
+        "## Results on single examples, without a test (`final_stats.txt`)", "",
         "```", fs_path.read_text(encoding="utf-8").rstrip() if fs_path.exists() else "(missing)", "```", "",
+        "## Planned comparisons", "",
+        f"The tests of the run are in `{pc_path.name}`." if pc_path.exists() else
+        "(no planned_comparisons.md: run `python -m sdft.analysis.planned`)", "",
     ]
     out = Path(args.out) if args.out else adir / "SUMMARY.md"
     out.write_text("\n".join(doc), encoding="utf-8", newline="\n")

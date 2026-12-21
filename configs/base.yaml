@@ -74,7 +74,8 @@ eval:
   max_samples: null     # limit of rows per set; the check before stage 2 uses the same rows
   sets: [eval_data, holdout]   # eval_data = test set of the paper's release
   teacher_ceiling: false       # put the demonstration into the prompt of the base model
-  checkpoint_curve: true       # also evaluate every saved checkpoint
+  checkpoint_curve: false      # also evaluate saved checkpoints, and keep all of them in training
+  checkpoint_steps: null       # with checkpoint_curve: the steps to evaluate; null = every saved one
   forgetting:                  # the six public benchmarks in the LM Evaluation Harness
     enabled: false
     # One harness command per setting, the same for the base model and every adapter. These
@@ -90,6 +91,6 @@ runtime:
   output_root: runs_final   # the pilot runs (tag `pilot`) are in runs/
   require_committed_code: true   # a run stops if code, configs or data differ from the commit
   save_steps: 50
-  save_total_limit: 3   # ignored when eval.checkpoint_curve is true: all checkpoints are kept
+  save_total_limit: 3   # not used when eval.checkpoint_curve is true: all checkpoints are kept
   report_to: wandb      # wandb | tensorboard | none
   wandb_project: sdft-replication

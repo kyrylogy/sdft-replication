@@ -19,7 +19,7 @@ import json
 from pathlib import Path
 
 from ..paths import REPO
-from .collect import _pick_lmeval
+from . import benchmarks
 
 NAME = "per_prompt.json"
 
@@ -33,7 +33,9 @@ def extract(results_path: Path) -> dict:
         samples = results_path.with_name(f"samples_{task}_{stamp}.jsonl")
         if not samples.exists():
             continue   # a group such as mmlu has samples for its subtasks only
-        key, score = _pick_lmeval(metrics)
+        key, score = benchmarks.read(task, metrics)   # the metric that the tables read
+        if key is None:
+            continue
         metric, _, filter_name = key.partition(",")
         values = {}
         for line in samples.read_text().splitlines():

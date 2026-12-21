@@ -59,7 +59,7 @@ def _acc_result(accuracy, n=100, teacher_ceiling=False):
 
 
 def _lmeval_result(task, value, stderr=0.01):
-    return {"results": {task: {"acc_norm,none": value, "acc_norm_stderr,none": stderr}}}
+    return {"results": {task: {"acc,none": value, "acc_stderr,none": stderr}}}
 
 
 @pytest.fixture
@@ -260,9 +260,8 @@ def test_method_effect_excludes_cells_with_two_runs_of_one_arm(tmp_path):
 
 
 def test_humaneval_pass_at_1_is_picked_by_name_not_json_order(tmp_path):
-    """lm-eval 0.4.x reports HumanEval as "pass@1,create_test" (filter create_test). That key
-    was not in LMEVAL_PRIMARY, so _pick_lmeval fell through to "first numeric non-stderr key
-    in JSON order": right for the real k=[1] files, wrong once any other key precedes it."""
+    """lm-eval 0.4.x reports HumanEval as "pass@1,create_test" (filter create_test). The
+    metric is named in benchmarks.py, so the order of the keys in the file does not matter."""
     def he(p1, p10):
         return {"results": {"humaneval": {"alias": "humaneval", "pass@10,create_test": p10,
                                           "pass@1,create_test": p1,

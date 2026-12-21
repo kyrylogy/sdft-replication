@@ -16,7 +16,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from ..paths import REPO
-from .collect import _pick_lmeval  # the same metric key that the tables read
+from . import benchmarks  # the same metric key that the tables read
 
 
 def audit(root="runs"):
@@ -39,7 +39,7 @@ def audit(root="runs"):
         for task, tm in (d.get("results", {}) or {}).items():
             if "_" in task and task.startswith("mmlu_"):
                 continue  # subtasks inherit mmlu's config; auditing the parent is enough
-            mk, _ = _pick_lmeval(tm)
+            mk, _ = benchmarks.read(task, tm)
             picked[task] = mk
         rows.append({
             "run": run, "label": label, "path": str(rj.relative_to(REPO)),

@@ -8,14 +8,18 @@ repository and can be rebuilt with the commands at the end. The design itself is
 
 - All existing runs are the **pilot**. They are tagged and archived (step 0).
 - The checks without a GPU (step 1) are done, and their decisions are taken.
-- The design of the final run is written and coded (step 3): `DESIGN.md`, 72 tests.
-- Three things are open before the tag `final-design`:
+- The design of the final run is written and coded (step 3): `DESIGN.md`, 79 tests.
+- The training design is finished. Two things are open before the tag `final-design`:
   1. The session on the GPU machine: calibration of three benchmarks and one memory check.
-  2. Your reading of `DESIGN.md`, sections 1 and 6.
-  3. Your word on which checkpoints are evaluated (see "Cost of the accuracy evaluations").
-     The code now evaluates only what the comparisons need.
+     The memory check is the only open item that concerns training.
+  2. Your reading of `DESIGN.md`, sections 1, 5 and 6.
+- After the session, Claude enters the three benchmark settings by the rule of `DESIGN.md`,
+  section 5, and tags on your word.
+- **What blocks the launch from now on:** only a change that alters the trained adapters. The
+  run stores every adapter and every answer, so any other change costs a re-evaluation at most.
 - The second ToolAlpaca test set is out. The conversion test failed (see "Decision D").
-- The branch and the tag `pilot` are not pushed, and the pilot archive exists on the laptop only.
+- The branch `paper-cleanup` and the tag `pilot` are on GitHub. The commits after `194b398` are
+  local. Whether the pilot archive has a copy off the laptop is not known here.
 - The four local commits have no co-author line for Claude any more. They were rewritten on
   2026-12-21 and have new hashes (see "1. The pilot is secured"). Sixteen older commits on
   GitHub carry the line and stay as they are.
@@ -36,7 +40,7 @@ repository and can be rebuilt with the commands at the end. The design itself is
 | # | Item | Status |
 |---|---|---|
 | **Step 0** | **Secure the pilot** | |
-| 1 | Tag the code, archive the stored answers with a checksum | Done, not pushed |
+| 1 | Tag the code, archive the stored answers with a checksum | Done, tag pushed |
 | **Step 1** | **Without a GPU, on the pilot data** | |
 | 2 | Fix the parser in the scoring code, test that every reference passes | Done |
 | 3 | Why 3 holdout references are rejected but only 1 failure is attributed to the scorer | Resolved |
@@ -80,8 +84,8 @@ either direction.
 
 ### 1. The pilot is secured
 
-- Tag `pilot` on commit `3fc3a70`. It is local and not pushed yet.
-- The four commits that are not on GitHub were rewritten on 2026-12-21 to remove a co-author
+- Tag `pilot` on commit `3fc3a70`, pushed to GitHub on 2026-12-21.
+- Four commits were rewritten on 2026-12-21, before the push, to remove a co-author
   line from their messages. Files, dates and the message of the tag are unchanged:
 
   | Commit | Before | Now |
@@ -222,7 +226,9 @@ of 400, training uses about 90% of the paper's file.
 | TruthfulQA | 47.9 | 64.7 (several correct options) | Yes, with one correct option |
 
   Only IFEval and TruthfulQA differ clearly from the paper. Following the review of 2026-12-21
-  the calibration has two commands and no further benchmark.
+  the calibration has two commands and no further benchmark. The pilot setting of each open
+  benchmark counts as tested, so the pilot's base scores enter the rule without a new run. At
+  the prompt level the pilot's IFEval is 56.2 strict and 62.1 loose.
 
 - **Equal steps.** In the pilot SFT took 248 steps on Tool-Use and the distillation runs 246. The
   distillation sampler drops an incomplete last batch, and the SFT trainer takes a smaller last
@@ -263,10 +269,22 @@ set (−9.62 points) and gives p = 0.25 with the API as the unit, where the test
 - The benchmarks run as one harness command per setting, with the result of every prompt stored.
   `sdft/analysis/per_prompt.py` reduces the stored prompts to one small file per run, which the
   export of the records copies.
-- **Open until the calibration is back:** the task names and settings in `configs/base.yaml`
-  (`eval.forgetting.settings`), the task names in `sdft/analysis/planned.py` and
-  `sdft/analysis/figures.py`, the metric of HellaSwag in `sdft/analysis/collect.py`, and a check
-  of `per_prompt.py` against the real files of the harness.
+- **Task and metric of each benchmark are named in one file,** `sdft/analysis/benchmarks.py`.
+  The tables, the results of single prompts, the planned comparisons and the figures read it.
+  Before 2026-12-21 the tables took the first metric of a list that began with the
+  length-normalised accuracy, which gave 80.5 for HellaSwag. They now read the raw accuracy,
+  62.0 for the base model of the pilot. A result file without the named metric stops the
+  script. Tests: `tests/test_benchmarks.py`.
+- **Rule for the three open benchmarks** (your decision of 2026-12-21, `DESIGN.md`, section 5):
+  each runs in the tested setting whose base score is closest to the paper's, and the pilot
+  setting counts as tested. IFEval is read at the prompt level, strict or loose by the same
+  rule. The earlier rule (within 0.1 points, else a fixed fallback) is gone: 0.1 points is less
+  than one example in all three benchmarks, and its second step could pick a setting further
+  from the paper than a tested one.
+- **Open until the calibration is back:** the three open rows of `benchmarks.py`, the settings
+  in `configs/base.yaml` (`eval.forgetting.settings`), and a check of `per_prompt.py` against
+  the real files of the harness. A test fails if the config and `benchmarks.py` name different
+  tasks.
 - The check before stage 2 reads the first 100 holdout rows, as in the pilot.
 - Evaluated checkpoints: the adapter after the last step of every run, and step 50 of the SFT
   and the SDFT run in stage 1 (`eval.checkpoint_steps`). See the next section for the cost.
@@ -347,7 +365,8 @@ Taken on 2026-12-07 and confirmed:
   The final run logs the exact share.
 - **F. Both early controls start at step 50.** They are defined by the step, not by a matching
   rule, so the final run selects nothing on its own data.
-- **G. Commit, push the tag, copy the archive off the laptop.** Committed. Push and copy are open.
+- **G. Commit, push the tag, copy the archive off the laptop.** Committed and pushed. The copy
+  of the archive is yours to confirm.
 - **Item 9 blocks nothing.** The final run measures IFEval for every adapter in the calibrated
   setting.
 - **Item 13:** seven configurations with three seeds each. SDFT with a frozen teacher runs
@@ -357,29 +376,36 @@ Taken on 2026-12-07 and confirmed:
 - **Equal step counts** for SFT and the distillation runs.
 - **New output root** for the final run: `runs_final/`.
 
-Proposed by Claude on 2026-12-21, to be confirmed with your reading of `DESIGN.md`:
+Taken on 2026-12-21:
+
+- **Evaluated checkpoints:** the final adapters, and step 50 of SFT and SDFT in stage 1. The
+  final run has no curve of accuracy over the training steps (61 instead of 248 GPU-hours).
+- **Benchmark settings:** the tested setting closest to the paper's base score, the pilot
+  setting included. IFEval at the prompt level. This replaces the HumanEval fallback.
+- **No rehearsal of the whole run before the tag.** The run trains SFT and SDFT of the first
+  seed first, so a broken step shows early. A fix to evaluation or analysis code after the tag
+  does not change a trained adapter. Such a fix is a commit after the tag, and
+  `ALLOW_UNTAGGED=1 ./run_all.sh run` continues from it; finished steps are skipped.
+
+Proposed by Claude on 2026-12-21, to be confirmed with your reading of `DESIGN.md`. The
+review of 2026-12-21 recomputed the step counts, read the code of the test and agrees with all
+five:
 
 - The cut of the training set to full steps as the way to equal step counts.
 - The test of the planned comparisons: sign-flip permutation, seeds averaged within a unit, Holm
   correction over the three comparisons.
-- The rule for a benchmark whose paper score no setting reproduces (`DESIGN.md`, section 5).
 - The memory check as part of the GPU session.
 - Benchmarks also for the three joint SFT adapters, which the pilot did not run.
-- No curve over the checkpoints: only the final adapters and step 50 of SFT and SDFT in stage 1
-  are evaluated (61 instead of 248 GPU-hours).
-- If no tested setting of HumanEval reproduces the paper's score, the final run uses
-  `humaneval_instruct` with the chat template.
 - The check before stage 2 on the first 100 holdout rows, as in the pilot.
 
 ## What is needed, and from whom
 
 | What | Needs | Who |
 |---|---|---|
-| Push `paper-cleanup` and the tag `pilot`, copy `archive/` to a second place | Your GitHub login, a second machine | You |
+| Push the commits after `194b398`, copy `archive/` to a second place | Your GitHub login, a second machine | You |
 | The GPU session below | A GPU for about an hour, no trained weights | You, on the GPU machine after `git pull` |
-| Say which checkpoints are evaluated | The cost table above | You |
-| Enter the calibrated settings (item 14) | The `calibration/` folder back on the laptop | Claude |
-| Read `DESIGN.md`, sections 1 and 6 | – | You |
+| Enter the three benchmark settings (item 14) | The `calibration/` folder back on the laptop | Claude |
+| Read `DESIGN.md`, sections 1, 5 and 6 | Best after the settings are entered, when no entry is open | You |
 | Tag `final-design` and push it | Your word | Claude |
 | Step 4, the final run | The GPU machine for about 6 days, no pilot weights | You launch it |
 
@@ -412,8 +438,9 @@ GPU=<gpu> ./run.sh train configs/experiments/sdft_ema_lora_7b_tooluse_s1.yaml \
     --set runtime.output_root=calibration/memory --set runtime.report_to=none --set experiment.tag=memory
 ```
 
-- **Commands 1 and 2 are the calibration.** Scores to reproduce: IFEval 74.3, HumanEval 65.8,
-  TruthfulQA 47.9. The rule that turns the scores into settings is in `DESIGN.md`, section 5.
+- **Commands 1 and 2 are the calibration.** Scores of the paper: IFEval 74.3, HumanEval 65.8,
+  TruthfulQA 47.9. Each benchmark takes the tested setting closest to its score, and the pilot
+  setting counts as tested (`DESIGN.md`, section 5).
 - **Command 3 is a proposal of Claude.** The prompt limit doubles against the pilot, and an
   out-of-memory error after the tag would reopen the design. It passes if the step ends without
   such an error. Note the highest memory that `nvidia-smi` shows during it. The longest prompt
@@ -442,14 +469,18 @@ GPU=<gpu> ./run.sh train configs/experiments/sdft_ema_lora_7b_tooluse_s1.yaml \
 | 2026-12-21 | `sdft/analysis/collect.py`, `stats.py`, `summary.py` | No test over single examples in the tables script |
 | 2026-12-21 | `sdft/analysis/figures.py` | Titles of the two Tool-Use sets without "seen" and "unseen", with the number of examples from the table |
 | 2026-12-21 | `sdft/eval.py`, `configs/` | `eval.checkpoint_steps`: only step 50 of SFT and SDFT in stage 1 is evaluated besides the final adapters |
+| 2026-12-21 | `sdft/analysis/benchmarks.py`, `tests/test_benchmarks.py` | New: task and metric of each benchmark in one file; HellaSwag is read as raw accuracy |
+| 2026-12-21 | `sdft/analysis/collect.py`, `per_prompt.py`, `planned.py`, `figures.py`, `battery_audit.py` | Read the task and the metric from `benchmarks.py` |
+| 2026-12-21 | `DESIGN.md`, section 5 | One rule for the open benchmarks; joint SFT is also evaluated on Science |
 
 Notebooks 1, 5 and 7 read the holdout through the package and now get 400 rows. They show the
-pilot and are executed again after the final run.
+pilot and are executed again after the final run. Notebook 6 and the tables in `results/` show
+the pilot's HellaSwag as normalised accuracy; a new build reads the raw accuracy.
 
 ## Commands
 
 ```text
-python -m pytest                                   # 72 tests
+python -m pytest                                   # 79 tests
 bash tests/test_run_all.sh                         # 12 tests of the launch script
 python -m sdft.holdout --check                     # the holdout on disk is the fixed draw
 ./run_all.sh preflight                             # rows, steps and limits of every training config

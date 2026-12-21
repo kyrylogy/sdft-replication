@@ -8,7 +8,8 @@ Reads every `<root>/*/resolved_config.yaml` with its evaluation results and writ
                                forgotten and gained examples
     continual_metrics          Science accuracy, retained Tool-Use accuracy and their mean (ACC)
     method_effect              SDFT minus SFT per seed
-    forgetting                 change of each benchmark against the base model
+    forgetting                 change of each benchmark against the base model; the metric of each
+                               benchmark is named in `benchmarks.py`
     gap_closed, aggregate
 
 The tables hold no test. The planned comparisons are computed by `planned.py`, and they are
@@ -34,11 +35,7 @@ from pathlib import Path
 import yaml
 
 from ..paths import RESULTS, RUNS
-
-LMEVAL_PRIMARY = ["acc_norm,none", "acc,none", "mc2,none", "exact_match,none",
-                  "exact_match,strict-match", "prompt_level_strict_acc,none",
-                  "inst_level_strict_acc,none", "pass@1,none",
-                  "pass@1,create_test"]   # lm-eval 0.4.x humaneval: filter is "create_test", not "none"
+from . import benchmarks
 
 # Arm identity (fixed), so SDFT-EMA vs SFT pairing is unambiguous. The acquisition-matched
 # control (an SFT stage-1 checkpoint promoted to runs/*acq50*, then continued on stage 2) is
@@ -74,16 +71,6 @@ def _meta(cfg, run_dir):
         "stage1_run": Path(init).parent.name if init else None,
         "num_fewshot": (cfg.get("eval", {}).get("forgetting", {}) or {}).get("num_fewshot"),
     }
-
-
-def _pick_lmeval(tm):
-    for key in LMEVAL_PRIMARY:
-        if key in tm and isinstance(tm[key], (int, float)):
-            return key, float(tm[key])
-    for key, val in tm.items():
-        if isinstance(val, (int, float)) and "stderr" not in key:
-            return key, float(val)
-    return None, None
 
 
 def _stderr_for(tm, metric_key):
@@ -128,7 +115,7 @@ def load_runs(root):
             except Exception:
                 continue
             for task, tm in results.items():
-                mk, val = _pick_lmeval(tm)
+                mk, val = benchmarks.read(task, tm)   # the metric named in benchmarks.py
                 if val is not None:
                     fg.append({"run": meta["run"], "scale": meta["scale"], "label": label,
                                "task": task, "value": val, "stderr": _stderr_for(tm, mk),

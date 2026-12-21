@@ -29,13 +29,10 @@ from datasets import load_from_disk
 
 from .. import data
 from ..paths import REPO
-from . import per_prompt
+from . import benchmarks, per_prompt
 from .collect import load_runs
 
-# The six benchmarks and their task in the harness. The calibration on the base model
-# (work_in_progress.md, item 8) fixes the task names before the design is tagged.
-BENCHMARKS = {"HellaSwag": "hellaswag", "HumanEval": "humaneval", "IFEval": "ifeval",
-              "MMLU": "mmlu", "TruthfulQA": "truthfulqa_mc2", "Winogrande": "winogrande"}
+BENCHMARKS = dict(benchmarks.TASK)   # name -> task in the harness, from benchmarks.py
 SEEDS = (42, 1234, 2024)
 PERMUTATIONS = 20000
 EXACT_UP_TO = 16   # units; all 2^n sign patterns are counted up to this number

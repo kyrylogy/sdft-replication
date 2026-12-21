@@ -20,6 +20,7 @@ from pathlib import Path
 import pandas as pd
 
 from ..paths import RESULTS
+from . import benchmarks
 
 ARM_STYLE = {
     "sft":         dict(color="#0072B2", marker="o", ls="-",  label="SFT"),
@@ -31,9 +32,10 @@ ARM_STYLE = {
 }
 SCALE_ORDER = {"3b": 0, "7b": 1, "14b": 2}
 # The 6-task battery the thesis reports; forgetting.csv also carries ~60 mmlu_* subtask rows.
-HEADLINE_TASKS = ["ifeval", "truthfulqa_mc2", "humaneval", "hellaswag", "mmlu", "winogrande"]
-TASK_LABEL = {"ifeval": "IFEval", "truthfulqa_mc2": "TruthfulQA-mc2", "humaneval": "HumanEval",
-              "hellaswag": "HellaSwag", "mmlu": "MMLU", "winogrande": "WinoGrande"}
+# Task and metric of each benchmark are named in benchmarks.py. This is the order in the figures.
+HEADLINE_TASKS = [benchmarks.TASK[name] for name in
+                  ("IFEval", "TruthfulQA", "HumanEval", "HellaSwag", "MMLU", "Winogrande")]
+TASK_LABEL = dict(benchmarks.NAME)
 RETENTION_SETS = {"tooluse/holdout": "Tool-Use holdout", "tooluse/eval_data": "Tool-Use test set"}
 TABLES = ["results_long", "retention", "continual_metrics", "method_effect",
           "forgetting", "gap_closed", "aggregate", "runs_index"]

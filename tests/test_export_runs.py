@@ -57,7 +57,8 @@ def runs(tmp_path):
     _write(ev / "step50/tooluse_holdout/eval_responses.json", json.dumps([{"response": "step50"}]))
     lm = f"__home__alice@lab.example__projects__sdft-replication__runs__{S1}__lora_adapter"
     _write(ev / "forgetting" / lm / "results_2026-01-01T00-00-00.json", json.dumps({
-        "results": {"hellaswag": {"acc_norm,none": 0.8, "acc_norm_stderr,none": 0.01}},
+        "results": {"hellaswag": {"acc,none": 0.6, "acc_stderr,none": 0.01,
+                                  "acc_norm,none": 0.8, "acc_norm_stderr,none": 0.01}},
         "config": {"model_args": f"pretrained=Qwen/Qwen2.5-7B-Instruct,peft={HOST}/runs/{S1}/lora_adapter"},
         "model_name_sanitized": lm,
         "pretty_env_info": "OS: Ubuntu 24.04\nGPU 0: NVIDIA H100 \"NVL\""}, indent=2))

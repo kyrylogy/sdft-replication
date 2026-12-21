@@ -102,7 +102,8 @@ is stored.
 - The base model is evaluated on every set, and on the holdout also with the demonstration in
   its prompt.
 - Every adapter after stage 1 is evaluated on both Tool-Use sets. Every adapter after stage 2
-  is evaluated on both Tool-Use sets and on Science.
+  is evaluated on both Tool-Use sets and on Science. The joint SFT adapters have seen both
+  tasks and are also evaluated on all three sets.
 - This gives about 30,000 answers and, with the times of the pilot, about 60 GPU-hours. The
   pilot also evaluated every saved checkpoint. For the final run that would be about 111,000
   answers and 250 GPU-hours, most of them for Science answers of checkpoints that no comparison
@@ -110,31 +111,33 @@ is stored.
 
 **Benchmarks.** HellaSwag, HumanEval, IFEval, MMLU, TruthfulQA and Winogrande in the LM
 Evaluation Harness 0.4.9.1, for the base model and every adapter, with the result of every
-prompt stored.
+prompt stored. The task and the metric of each benchmark are named in one file,
+`sdft/analysis/benchmarks.py`, which the tables and the planned comparisons read.
 
-The setting of each benchmark is the one that reproduces the base score of the paper. The
-pilot's base scores against the paper's row:
+The setting of each benchmark is the one that comes closest to the base score of the paper.
+Three benchmarks keep the pilot setting, without the chat template:
 
-| Benchmark | Paper | Pilot | Setting for the final run |
+| Benchmark | Paper | Pilot | Metric |
 |---|---|---|---|
-| HellaSwag | 62.0 | 80.5 (normalised), 62.0 (raw) | pilot setting, raw accuracy |
-| MMLU | 71.7 | 71.7 | pilot setting |
-| Winogrande | 71.1 | 70.9 | pilot setting; the difference is 3 of 1,267 examples |
-| HumanEval | 65.8 | 64.0 | open: calibration |
-| IFEval | 74.3 | 56.2 | open: calibration |
-| TruthfulQA | 47.9 | 64.7 (several correct options) | open: calibration |
+| HellaSwag | 62.0 | 62.0 | raw accuracy. The length-normalised accuracy of the harness is 80.5 and is not used |
+| MMLU | 71.7 | 71.7 | accuracy |
+| Winogrande | 71.1 | 70.9 | accuracy. The difference is 3 of 1,267 examples |
 
-The calibration tests these settings on the base model: IFEval and HumanEval with the chat
-template, HumanEval both as `humaneval` and as `humaneval_instruct`, and TruthfulQA with one
-correct option (`truthfulqa_mc1`) without the chat template.
+Three benchmarks are open. The calibration measures the base model in further settings:
+
+| Benchmark | Paper | Tested in the pilot | Tested in the calibration |
+|---|---|---|---|
+| HumanEval | 65.8 | `humaneval` without the chat template: 64.0 | `humaneval` and `humaneval_instruct` with the chat template |
+| IFEval | 74.3 | without the chat template: 56.2 strict, 62.1 loose | with the chat template: strict and loose |
+| TruthfulQA | 47.9 | several correct options (`truthfulqa_mc2`): 64.7 | one correct option (`truthfulqa_mc1`) |
 
 Rule for the open rows, fixed before the calibration is run:
 
-1. A setting that gives the paper's base score within 0.1 points is taken.
-2. If no tested setting does, IFEval and HumanEval run with the chat template, because that is
-   how the model is used. HumanEval then runs as `humaneval_instruct`, the form of the task
-   that is written for the chat template. TruthfulQA keeps the pilot setting. The difference
-   to the paper is reported.
+- Each benchmark runs in the tested setting whose base score is closest to the paper's. The
+  pilot setting counts as tested.
+- IFEval is read at the prompt level, because comparison 2 counts prompts. Its strict or its
+  loose score is taken by the same rule.
+- The difference to the paper that remains is reported.
 
 ## 6. Planned comparisons
 

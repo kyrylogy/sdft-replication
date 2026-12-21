@@ -9,7 +9,7 @@ import pytest
 
 pytest.importorskip("datasets")
 
-from sdft.analysis import per_prompt, planned  # noqa: E402
+from sdft.analysis import benchmarks, per_prompt, planned  # noqa: E402
 
 
 def test_sign_flip_test_counts_every_sign_pattern_for_few_units():
@@ -90,7 +90,8 @@ def test_a_group_of_tasks_is_one_benchmark():
 def test_benchmarks_have_the_same_weight(tmp_path):
     def run(name, small, large):
         for task, values in (("ifeval", small), ("hellaswag", large)):
-            results = _harness_output(tmp_path / name / "eval/forgetting/plain" / task, task, "acc", "none", values)
+            metric, filter_name = benchmarks.metric_of(task).split(",")
+            results = _harness_output(tmp_path / name / "eval/forgetting/plain" / task, task, metric, filter_name, values)
             results.with_name(per_prompt.NAME).write_text(json.dumps(per_prompt.extract(results)))
         return tmp_path / name
     a = run("a", [1, 1], [1] * 10)      # 100 and 100

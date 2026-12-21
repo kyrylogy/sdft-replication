@@ -16,11 +16,9 @@ repository and can be rebuilt with the commands at the end. The design itself is
      The code now evaluates only what the comparisons need.
 - The second ToolAlpaca test set is out. The conversion test failed (see "Decision D").
 - The branch and the tag `pilot` are not pushed, and the pilot archive exists on the laptop only.
-- **Before the push:** the three commits that are not on GitHub yet carry a co-author line for
-  Claude in their messages: `5b8b0b4` (the tag `pilot`) and the two commits of 2026-12-07 and
-  2026-12-21 after it. Removing the line rewrites these three commits and moves the tag. The
-  files and dates stay the same, and the hashes change. Sixteen older commits on GitHub carry
-  the line as well and stay as they are. Commits from 2026-12-21 on have no such line.
+- The four local commits have no co-author line for Claude any more. They were rewritten on
+  2026-12-21 and have new hashes (see "1. The pilot is secured"). Sixteen older commits on
+  GitHub carry the line and stay as they are.
 
 ## Framing of the results
 
@@ -82,7 +80,16 @@ either direction.
 
 ### 1. The pilot is secured
 
-- Tag `pilot` on commit `5b8b0b4`. It is local and not pushed yet.
+- Tag `pilot` on commit `3fc3a70`. It is local and not pushed yet.
+- The four commits that are not on GitHub were rewritten on 2026-12-21 to remove a co-author
+  line from their messages. Files, dates and the message of the tag are unchanged:
+
+  | Commit | Before | Now |
+  |---|---|---|
+  | Restructure into the sdft package (tag `pilot`) | `5b8b0b4` | `3fc3a70` |
+  | Repair the Tool-Use scorer, label audit | `8014c2f` | `efe2424` |
+  | Design of the final run | `725a6c4` | `ba5f6c7` |
+  | Evaluated checkpoints, no tests over single examples | `87c596f` | `194b398` |
 - `archive/pilot_runs.tar.gz` holds the 501 files of `runs/`, among them the 205 files with
   stored answers. Its SHA-256 is in `archive/pilot_runs.tar.gz.sha256`, and
   `archive/pilot_runs.files.sha256` has one checksum per file.
@@ -368,7 +375,6 @@ Proposed by Claude on 2026-12-21, to be confirmed with your reading of `DESIGN.m
 
 | What | Needs | Who |
 |---|---|---|
-| Remove the co-author line from the three unpushed commits | Your approval of the rewrite, before the push | Claude |
 | Push `paper-cleanup` and the tag `pilot`, copy `archive/` to a second place | Your GitHub login, a second machine | You |
 | The GPU session below | A GPU for about an hour, no trained weights | You, on the GPU machine after `git pull` |
 | Say which checkpoints are evaluated | The cost table above | You |
